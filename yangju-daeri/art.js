@@ -151,9 +151,34 @@
       }
       const a = flat.mesh(this.mat.flat), b = water.mesh(this.mat.flat); if (a) this.scene.add(a); if (b) this.scene.add(b);
     }
-    strip(m, ax, az, bx, bz, w, y, col, shift) {
-      const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L, s = shift || 0, h = w / 2;
-      m.quad([ax + nx * (s - h), y, az + nz * (s - h)], [ax + nx * (s + h), y, az + nz * (s + h)], [bx + nx * (s + h), y, bz + nz * (s + h)], [bx + nx * (s - h), y, bz + nz * (s - h)], col);
+    strip(m, ax, az, bx, bz, w, y, col, shift, ha, hb) {
+      const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L, s = shift || 0, h = w / 2, ya = y + (ha || 0), yb = y + (hb || 0);
+      m.quad([ax + nx * (s - h), ya, az + nz * (s - h)], [ax + nx * (s + h), ya, az + nz * (s + h)], [bx + nx * (s + h), yb, bz + nz * (s + h)], [bx + nx * (s - h), yb, bz + nz * (s - h)], col);
+    }
+    // 높은 길의 몸체: 상판 옆면·난간, 다리는 기둥, 흙길 경사는 옹벽
+    deck(m, s) {
+      const dx = (s.bx - s.ax) / s.len, dz = (s.bz - s.az) / s.len, nx = -dz, nz = dx, half = s.r.w / 2 + 0.6, bridge = s.r.flag & 1;
+      const side = C('#a7a9a8'), dark = C('#76787a'), railc = C('#c3c6c8');
+      const P = (e, q, y) => [(e ? s.bx : s.ax) + nx * q, (e ? s.hb : s.ha) + y, (e ? s.bz : s.az) + nz * q];
+      const base = (e, q) => bridge ? P(e, q, -1.1) : [(e ? s.bx : s.ax) + nx * q, -0.3, (e ? s.bz : s.az) + nz * q];
+      const mx = (s.ax + s.bx) / 2, mz = (s.az + s.bz) / 2, my = (s.ha + s.hb) / 2;
+      for (const f of [1, -1]) {
+        m.quad(base(0, half * f), base(1, half * f), P(1, half * f, 0), P(0, half * f, 0), side);
+        // 다른 길이 합류하는 곳은 난간을 비운다
+        const px = mx + nx * half * f, pz = mz + nz * half * f;
+        let open = false; for (const o of this.W.grid.near(px, pz, 14)) { if (o === s || o.a === s.a && o.b === s.b) continue; const q = g.Engine.segDist(px, pz, o.ax, o.az, o.bx, o.bz); if (q.d < o.r.w / 2 - 0.3 && Math.abs(o.ha + (o.hb - o.ha) * q.t - my) < 1.2) { open = true; break; } }
+        if (open || my < 0.8) continue;
+        m.quad(P(0, half * f, 0), P(1, half * f, 0), P(1, half * f, 0.95), P(0, half * f, 0.95), railc);
+        m.quad(P(0, (half - 0.25) * f, 0), P(1, (half - 0.25) * f, 0), P(1, (half - 0.25) * f, 0.95), P(0, (half - 0.25) * f, 0.95), dark);
+        m.quad(P(0, half * f, 0.95), P(1, half * f, 0.95), P(1, (half - 0.25) * f, 0.95), P(0, (half - 0.25) * f, 0.95), railc);
+      }
+      m.quad(P(0, -half, -0.06), P(1, -half, -0.06), P(1, half, -0.06), P(0, half, -0.06), dark);
+      if (!bridge) return;
+      m.quad(P(0, -half, -1.1), P(1, -half, -1.1), P(1, half, -1.1), P(0, half, -1.1), dark);
+      if (my > 2.5 && Math.floor((s.ax + s.az) / 11) % 2 === 0) {
+        let blocked = false; for (const o of this.W.grid.near(mx, mz, 20)) { const q = g.Engine.segDist(mx, mz, o.ax, o.az, o.bx, o.bz); if (q.d < o.r.w / 2 + 1.4 && o.ha + (o.hb - o.ha) * q.t < my - 2) { blocked = true; break; } }
+        if (!blocked) { const ry = Math.atan2(dx, dz); m.box(mx, -0.3, mz, Math.min(4, s.r.w * 0.4), my - 1.3, 1.3, side, ry); m.box(mx, my - 1.9, mz, s.r.w, 0.8, 1.6, side, ry); }
+      }
     }
     // 실제 봉우리 위치·높이로 만든 산 (길 주변은 평평하게)
     mountains() {
@@ -199,30 +224,34 @@
       const walls = [0, 1, 2, 3].map(() => new Mesher(true));
       const [ci, cj] = key.split(',').map(Number);
       const asphalt = C('#43464d'), alley = C('#6a6863'), side = C('#9c978c'), yellow = C('#d9a932'), white = C('#c9ccd0');
+      const flatRoad = s => s.ha < 0.25 && s.hb < 0.25;
       const near = (x, z, pad) => { const n = W.nearest(x, z, 24); return n && n.d < n.seg.r.w / 2 + pad; };
       const inBld = (x, z) => { for (const e of W.bgrid.near(x, z, 7)) if (e.b && Math.hypot(e.b.cx - x, e.b.cz - z) < 9) return true; return false; };
       const clearPlace = (x, z) => !inPoly(OKJ.boundary, x, z) && !W.places.some(p => p.spots.some(s => Math.hypot(s[0] - x, s[1] - z) < 20));
       for (const s of o.segs) {
         const r = s.r, w = r.w, col = r.c === 8 || r.c === 7 ? alley : asphalt, y = 0.02 + (9 - r.c) * 0.001;
         const dx = (s.bx - s.ax) / s.len, dz = (s.bz - s.az) / s.len, nx = -dz, nz = dx;
-        const town = ((r.c >= 2 && r.c <= 4) || r.main) && !(r.flag & 3);
+        const raised = s.ha > 0.25 || s.hb > 0.25, hAt = d => s.ha + (s.hb - s.ha) * d / s.len;
+        const town = ((r.c >= 2 && r.c <= 4) || r.main) && !(r.flag & 3) && !raised;
         if (town) { this.strip(walk, s.ax, s.az, s.bx, s.bz, w + 5, 0, side); walk.disc(s.ax, 0, s.az, w / 2 + 2.5, 8, side); }
-        this.strip(road, s.ax, s.az, s.bx, s.bz, w, y, col);
-        road.disc(s.ax, y, s.az, w / 2, 10, col); road.disc(s.bx, y, s.bz, w / 2, 10, col);
-        if ((r.c <= 5 || r.main) && s.len > 6) {
-          const a = 3, b = s.len - 3, line = (from, to, shift, wd, c) => this.strip(mark, s.ax + dx * from, s.az + dz * from, s.ax + dx * to, s.az + dz * to, wd, 0.05, c, shift);
+        this.strip(road, s.ax, s.az, s.bx, s.bz, w, y, col, 0, s.ha, s.hb);
+        road.disc(s.ax, y + s.ha, s.az, w / 2, 10, col); road.disc(s.bx, y + s.hb, s.bz, w / 2, 10, col);
+        if (raised) this.deck(solid, s);
+        if ((r.c <= 5 || r.main) && s.len > 3) {
+          const cut = s.len > 14 ? 3 : 0, a = cut, b = s.len - cut, line = (from, to, shift, wd, c) => this.strip(mark, s.ax + dx * from, s.az + dz * from, s.ax + dx * to, s.az + dz * to, wd, 0.05, c, shift, hAt(from), hAt(to));
           if (!r.one) { line(a, b, r.c <= 3 ? 0.17 : 0, 0.15, yellow); if (r.c <= 3) line(a, b, -0.17, 0.15, yellow); }
           if (r.c <= 4 || r.main) { line(0, s.len, w / 2 - 0.35, 0.13, white); line(0, s.len, -w / 2 + 0.35, 0.13, white); }
           const per = r.one ? Math.round(w / 3.3) : Math.round(w / 6.6);
           if (per >= 2) for (let k = 1; k < per; k++) {
             const sh = r.one ? [-w / 2 + k * w / per] : [k * w / 2 / per, -k * w / 2 / per];
-            for (let d = 2; d + 3 < s.len; d += 8) for (const q of sh) line(d, d + 3, q, 0.13, white);
+            if (s.len > 10.5) { for (let d = 2; d + 3 < s.len; d += 8) for (const q of sh) line(d, d + 3, q, 0.13, white); }
+            else if (Math.floor((s.ax + s.az) / 8) % 2 === 0) for (const q of sh) line(1, Math.min(s.len - 1, 4), q, 0.13, white);
           }
         }
         // 다리 난간
-        if (r.flag & 1) for (const q of [w / 2 + 0.3, -w / 2 - 0.3]) solid.box((s.ax + s.bx) / 2 + nx * q, 0, (s.az + s.bz) / 2 + nz * q, 0.35, 1, s.len, C('#a9adb3'), Math.atan2(dx, dz));
+        if ((r.flag & 1) && !raised) for (const q of [w / 2 + 0.3, -w / 2 - 0.3]) solid.box((s.ax + s.bx) / 2 + nx * q, 0, (s.az + s.bz) / 2 + nz * q, 0.35, 1, s.len, C('#a9adb3'), Math.atan2(dx, dz));
         // 가로등·가로수
-        if (r.c <= 7 && !(r.flag & 3)) for (let d = 8; d < s.len; d += r.c <= 4 ? 34 : 26) {
+        if (r.c <= 7 && !(r.flag & 3) && !raised) for (let d = s.len > 9 ? 8 : (Math.floor((s.ax + s.az) / 10) % 3 ? 1e9 : s.len / 2); d < s.len; d += r.c <= 4 ? 34 : 26) {
           const flip = rand(s.ax + d, s.az, 5) > 0.5 ? 1 : -1, q = (w / 2 + 1.6) * flip;
           const x = s.ax + dx * d + nx * q, z = s.az + dz * d + nz * q;
           if (near(x, z, 0.8) || inBld(x, z) || !clearPlace(x, z)) continue;
@@ -245,12 +274,12 @@
       }
       for (const b of o.bld) this.building(b, walls, solid, sign);
       for (const [x, z] of o.cross) {
-        const n = W.nearest(x, z, 15); if (!n) continue;
+        const n = W.nearest(x, z, 15, flatRoad); if (!n) continue;
         const s = n.seg, dx = (s.bx - s.ax) / s.len, dz = (s.bz - s.az) / s.len, w = s.r.w;
         for (let q = -w / 2 + 0.9; q < w / 2 - 0.5; q += 1.2) this.strip(mark, n.x - dx * 1.8 - dz * q, n.z - dz * 1.8 + dx * q, n.x + dx * 1.8 - dz * q, n.z + dz * 1.8 + dx * q, 0.55, 0.055, white);
       }
       for (const [x, z] of o.sig) {
-        const n = W.nearest(x, z, 15); if (!n) continue;
+        const n = W.nearest(x, z, 15, flatRoad); if (!n) continue;
         const s = n.seg, dx = (s.bx - s.ax) / s.len, dz = (s.bz - s.az) / s.len, q = s.r.w / 2 + 1.2;
         for (const f of [1, -1]) {
           const px = n.x - dz * q * f, pz = n.z + dx * q * f, ry = Math.atan2(dx, dz), arm = s.r.w * 0.38;
@@ -262,7 +291,7 @@
           lamp.position.set(ex, 5.6, ez); lamp.rotation.y = ry; gr.add(lamp);
         }
       }
-      for (const [x, z] of o.cam) { const n = W.nearest(x, z, 20); if (!n) continue; solid.box(n.x + n.seg.r.w / 2 + 1, 0, n.z, 0.3, 6, 0.3, C('#777')); solid.box(n.x + n.seg.r.w / 2, 6, n.z, 1.6, 0.7, 0.7, C('#e8e8e0')); }
+      for (const [x, z] of o.cam) { const n = W.nearest(x, z, 20, flatRoad); if (!n) continue; solid.box(n.x + n.seg.r.w / 2 + 1, 0, n.z, 0.3, 6, 0.3, C('#777')); solid.box(n.x + n.seg.r.w / 2, 6, n.z, 1.6, 0.7, 0.7, C('#e8e8e0')); }
       for (const [m, mat] of [[walk, this.mat.walk], [road, this.mat.road], [mark, this.mat.mark], [solid, this.mat.solid], [glow, this.mat.glow], [sign, this.mat.sign], ...walls.map((w, i) => [w, this.mat.wall[i]])]) { const me = m.mesh(mat); if (me) gr.add(me); }
       return gr;
     }

@@ -51,6 +51,7 @@
         if (main) w = Math.max(w, 8.5);
         return { c, main, name: map.names[n], limit: s || (main ? 50 : LIMIT[c]), real: !!s, lanes, one, flag, w, p };
       });
+      this.liftRoads(map);
       this.segs = []; this.grid = new Grid(100);
       this.nodes = []; const ids = new Map();
       const node = (x, z) => { const k = x + ',' + z; let i = ids.get(k); if (i === undefined) { i = this.nodes.length; ids.set(k, i); this.nodes.push({ x, z, e: [] }); } return i; };
@@ -59,13 +60,14 @@
         for (let i = 0; i + 3 < p.length; i += 2) {
           const a = node(p[i], p[i + 1]), b = node(p[i + 2], p[i + 3]);
           const len = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (!len) continue;
-          const s = { ax: p[i], az: p[i + 1], bx: p[i + 2], bz: p[i + 3], r, a, b, len };
+          const s = { ax: p[i], az: p[i + 1], bx: p[i + 2], bz: p[i + 3], r, a, b, len, ha: 0, hb: 0, mark: r.mark[i / 2] || {} };
           this.segs.push(s); this.grid.add(s.ax, s.az, s.bx, s.bz, s);
           const cost = len / (r.limit / 3.6) * (r.c === 8 ? 2.2 : 1);
           this.nodes[a].e.push({ to: b, len, cost, wrong: r.one === -1 });
           this.nodes[b].e.push({ to: a, len, cost, wrong: r.one === 1 });
         }
       }
+      this.setHeights();
       // 가장 큰 연결 덩어리 (길찾기 출발·도착은 여기에 붙인다)
       const comp = new Int32Array(this.nodes.length).fill(-1); let best = 0, bestN = 0, c = 0;
       for (let i = 0; i < this.nodes.length; i++) {
@@ -139,6 +141,91 @@
       }
       return made.length;
     }
+    // ── 고가·다리: 다른 길이나 철길 위를 지나는 곳만 실제로 띄운다 (하천 다리는 낮게)
+    // 1) 길이 서로 만나지 않고 엇갈리는 곳을 찾아 위·아래를 정하고, 그 둘레 도로를 잘게 나눈다
+    liftRoads(map) {
+      const raw = [], grid = new Grid(100);
+      const level = r => r.flag & 1 ? 1 + (r.flag >> 2) : r.flag & 2 ? -1 : 0;
+      for (const r of this.roads) {
+        r.length = 0;
+        for (let i = 0; i + 3 < r.p.length; i += 2) {
+          const s = { r, i, ax: r.p[i], az: r.p[i + 1], bx: r.p[i + 2], bz: r.p[i + 3], low: [], high: [], span: false };
+          r.length += Math.hypot(s.bx - s.ax, s.bz - s.az); raw.push(s); grid.add(s.ax, s.az, s.bx, s.bz, s);
+        }
+      }
+      const cross = (s, o) => {
+        const rx = s.bx - s.ax, rz = s.bz - s.az, qx = o.bx - o.ax, qz = o.bz - o.az, den = rx * qz - rz * qx; if (!den) return -1;
+        const t = ((o.ax - s.ax) * qz - (o.az - s.az) * qx) / den, u = ((o.ax - s.ax) * rz - (o.az - s.az) * rx) / den;
+        return t > 0.001 && t < 0.999 && u > 0.001 && u < 0.999 ? t : -1;
+      };
+      const near = s => grid.near((s.ax + s.bx) / 2, (s.az + s.bz) / 2, Math.hypot(s.bx - s.ax, s.bz - s.az) / 2 + 1);
+      const spots = [];
+      for (const s of raw) {
+        const ls = level(s.r); if (!ls) continue;
+        for (const o of near(s)) {
+          if (o.r === s.r) continue; const t = cross(s, o); if (t < 0) continue;
+          const lo = level(o.r), u = cross(o, s);
+          if (ls > 0 && lo < ls) { s.span = true; if (lo <= 0) o.low.push(u); spots.push([s.ax + (s.bx - s.ax) * t, s.az + (s.bz - s.az) * t]); }
+          // 짧은 지하차도 위를 지나는 보통 길은 위로 올린다 (산 터널은 그대로)
+          else if (ls < 0 && lo === 0 && s.r.length < 150) { o.high.push(u); s.low.push(t); spots.push([s.ax + (s.bx - s.ax) * t, s.az + (s.bz - s.az) * t]); }
+        }
+      }
+      // 철길 위를 지나는 다리
+      for (const [k, p] of map.lines) {
+        if (!k) continue;
+        for (let i = 0; i + 3 < p.length; i += 2) {
+          const o = { ax: p[i], az: p[i + 1], bx: p[i + 2], bz: p[i + 3] };
+          for (const s of near(o)) if (s.r.flag & 1) { const t = cross(s, o); if (t >= 0) { s.span = true; spots.push([s.ax + (s.bx - s.ax) * t, s.az + (s.bz - s.az) * t]); } }
+        }
+      }
+      const zone = new Grid(100); for (const q of spots) zone.add(q[0] - 260, q[1] - 260, q[0] + 260, q[1] + 260, q);
+      const byRoad = new Map(); for (const s of raw) { let a = byRoad.get(s.r); if (!a) byRoad.set(s.r, a = []); a.push(s); }
+      for (const r of this.roads) {
+        const p = [r.p[0], r.p[1]], mark = [];
+        for (const s of byRoad.get(r) || []) {
+          const L = Math.hypot(s.bx - s.ax, s.bz - s.az), mx = (s.ax + s.bx) / 2, mz = (s.az + s.bz) / 2;
+          const fine = (r.flag & 1) || s.low.length || s.high.length || [...zone.near(mx, mz, 1)].some(q => segDist(q[0], q[1], s.ax, s.az, s.bx, s.bz).d < 220);
+          const n = fine ? Math.max(1, Math.ceil(L / 10)) : 1;
+          for (let k = 1; k <= n; k++) {
+            const at = t => t >= (k - 1) / n && t < k / n;
+            mark.push({ low: s.low.some(at), high: s.high.some(at), span: s.span });
+            p.push(k === n ? s.bx : s.ax + (s.bx - s.ax) * k / n, k === n ? s.bz : s.az + (s.bz - s.az) * k / n);
+          }
+        }
+        r.p = p; r.mark = mark;
+      }
+    }
+    // 2) 다리는 정해진 높이, 이어지는 길은 7% 경사로 오르내리고, 밑을 지나는 길은 바닥을 지킨다
+    setHeights() {
+      const N = this.nodes, SLOPE = 0.07, H = 6.5, fixed = new Float32Array(N.length), under = [];
+      const seg = this.segs, parent = new Map(), find = i => { while (parent.get(i) !== undefined && parent.get(i) !== i) i = parent.get(i); return i; };
+      // 이어진 다리 조각 묶기
+      for (const s of seg) if (s.r.flag & 1) { for (const n of [s.a, s.b]) if (!parent.has(n)) parent.set(n, n); const x = find(s.a), y = find(s.b); if (x !== y) parent.set(x, y); }
+      const lifted = new Set(); for (const s of seg) if ((s.r.flag & 1) && s.mark.span) lifted.add(find(s.a));
+      for (const s of seg) {
+        if ((s.r.flag & 1) && lifted.has(find(s.a))) { const h = H * (1 + (s.r.flag >> 2)) - (s.r.flag >> 2) * 0.5; for (const n of [s.a, s.b]) fixed[n] = Math.max(fixed[n], h); }
+        if (s.mark.high) for (const n of [s.a, s.b]) fixed[n] = Math.max(fixed[n], H);
+        if (s.mark.low) under.push(s.a, s.b);
+      }
+      const spread = (start, init, step, better) => {
+        const v = new Float32Array(N.length).fill(init), q = [];
+        for (const [n, h] of start) { v[n] = h; q.push(n); }
+        while (q.length) { const u = q.pop(); for (const e of N[u].e) { const h = v[u] + step * e.len; if (better(h, v[e.to])) { v[e.to] = h; q.push(e.to); } } }
+        return v;
+      };
+      const starts = []; fixed.forEach((h, n) => { if (h) starts.push([n, h]); });
+      const up = spread(starts, 0, -SLOPE, (h, old) => h > old + 0.01);
+      const cap = spread(under.map(n => [n, 0]), 1e4, SLOPE, (h, old) => h < old - 0.01 && h < 40);
+      N.forEach((n, i) => { n.h = fixed[i] ? fixed[i] : Math.max(0, Math.min(up[i], cap[i])); });
+      // 입체교차가 얽힌 곳의 급경사는 양 끝을 서로 당겨 완만하게
+      const steep = this.segs.filter(s => Math.abs(N[s.a].h - N[s.b].h) > 0.1);
+      for (let k = 0; k < 60; k++) for (const s of steep) {
+        const a = N[s.a], b = N[s.b], d = a.h - b.h, extra = Math.abs(d) - 0.13 * Math.max(4, s.len);
+        if (extra > 0) { const q = Math.sign(d) * extra / 2; a.h -= q; b.h += q; }
+      }
+      for (const s of this.segs) { s.ha = N[s.a].h; s.hb = N[s.b].h; }
+    }
+    heightAt(seg, x, z) { return seg.ha + (seg.hb - seg.ha) * segDist(x, z, seg.ax, seg.az, seg.bx, seg.bz).t; }
     // 몸체 하나를 부딪히는 벽으로 등록
     solid(p) {
       let cx = 0, cz = 0; for (let i = 0; i < p.length; i += 2) { cx += p[i]; cz += p[i + 1]; }
@@ -229,14 +316,15 @@
       return null;
     }
     // 지금 달리는 도로: 겹칠 때는 차 방향과 맞는 쪽
-    roadAt(x, z, h) {
+    roadAt(x, z, h, y) {
       let best = null, bs = 1e9;
       for (const s of this.grid.near(x, z, 30)) {
         const q = segDist(x, z, s.ax, s.az, s.bx, s.bz); if (q.d > 30) continue;
         const dir = Math.atan2(s.bx - s.ax, -(s.bz - s.az));
         let diff = Math.abs(wrap(dir - h)); if (diff > Math.PI / 2) diff = Math.PI - diff;
-        const score = Math.max(0, q.d - s.r.w / 2) * 3 + q.d * 0.3 + diff * 4;
-        if (score < bs) { bs = score; best = { d: q.d, x: q.x, z: q.z, seg: s, dir, diff, on: q.d <= s.r.w / 2 + 1 }; }
+        const sy = s.ha + (s.hb - s.ha) * q.t, gap = y === undefined ? 0 : Math.abs(sy - y); if (gap > 2.6) continue;
+        const score = Math.max(0, q.d - s.r.w / 2) * 3 + q.d * 0.3 + diff * 4 + gap * 3;
+        if (score < bs) { bs = score; best = { d: q.d, x: q.x, z: q.z, y: sy, seg: s, dir, diff, on: q.d <= s.r.w / 2 + 1 }; }
       }
       return best;
     }
@@ -263,11 +351,11 @@
         }
       }
       if (end < 0) return null;
-      const pts = [[b.x, b.z]];
-      for (let u = end; u >= 0; u = from[u]) pts.push([N[u].x, N[u].z]);
-      pts.push([a.x, a.z]); pts.reverse();
+      const pts = [[b.x, b.z]], hs = [this.heightAt(b.seg, b.x, b.z)];
+      for (let u = end; u >= 0; u = from[u]) { pts.push([N[u].x, N[u].z]); hs.push(N[u].h); }
+      pts.push([a.x, a.z]); hs.push(this.heightAt(a.seg, a.x, a.z)); pts.reverse(); hs.reverse();
       const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-      return { pts, cum, len: cum[cum.length - 1], i: 0 };
+      return { pts, hs, cum, len: cum[cum.length - 1], i: 0 };
     }
     // 경로 위 진행 상황
     progress(rt, x, z) {
@@ -299,14 +387,14 @@
       const s = h.seg; let dir = Math.atan2(s.bx - s.ax, -(s.bz - s.az)); if (s.r.one === -1) dir += Math.PI;
       else if (!s.r.one && Math.sin(dir) * (q.x - h.x) - Math.cos(dir) * (q.z - h.z) < 0) dir += Math.PI;
       const off = s.r.one ? 0 : s.r.w * 0.25;
-      return { x: h.x + Math.cos(dir) * off, z: h.z + Math.sin(dir) * off, h: wrap(dir), v: 0, steer: 0, gear: 1, hit: 0 };
+      return { x: h.x + Math.cos(dir) * off, z: h.z + Math.sin(dir) * off, y: this.heightAt(s, h.x, h.z), pitch: 0, h: wrap(dir), v: 0, steer: 0, gear: 1, hit: 0 };
     }
     // 자동운전 입력 (sim.js 봇과 같은 방식)
     pilot(car, rt, done) {
       const look = 6 + Math.abs(car.v) * 0.7, a = this.pointAt(rt, done + look), far = this.pointAt(rt, done + look * 2.5);
       const err = wrap(Math.atan2(a[0] - car.x, -(a[1] - car.z)) - car.h);
       const err2 = wrap(Math.atan2(far[0] - car.x, -(far[1] - car.z)) - car.h);
-      const road = this.roadAt(car.x, car.z, car.h), top = Math.min(17, road ? road.seg.r.limit / 3.6 : 17);
+      const road = this.roadAt(car.x, car.z, car.h, car.y), top = Math.min(17, road ? road.seg.r.limit / 3.6 : 17);
       const want = clamp(17 - Math.max(Math.abs(err), Math.abs(err2)) * 18, 3.5, Math.max(5, top));
       return { steer: clamp(err * 2.8, -1, 1), gas: car.v < want ? 1 : 0, brake: car.v > want + 1.5 ? 1 : 0 };
     }
@@ -319,7 +407,7 @@
       const drag = (inp.gas ? 0.08 : 0.55) + 0.0006 * car.v * car.v;
       car.v = Math.abs(car.v) <= drag * dt ? (inp.gas ? car.v : 0) : car.v - Math.sign(car.v) * drag * dt;
       if (car.v < -6) car.v = -6;
-      const road = this.roadAt(car.x, car.z, car.h);
+      const road = this.roadAt(car.x, car.z, car.h, car.y);
       const off = !road || !road.on;
       if (off && Math.abs(car.v) > 7) car.v -= Math.sign(car.v) * (4 + Math.abs(car.v) * 0.5) * dt;
       const delta = car.steer * 0.62 / (1 + Math.pow(car.v / 17, 2));
@@ -340,9 +428,28 @@
       car.h = wrap(car.h);
       car.x += Math.sin(car.h) * car.v * dt; car.z -= Math.cos(car.h) * car.v * dt;
       car.hit = 0;
-      const now = this.roadAt(car.x, car.z, car.h);
-      if (!now || now.d > now.seg.r.w / 2 + 2.4) this.collide(car);
+      if (car.y > 1.2) this.rail(car);
+      const now = this.roadAt(car.x, car.z, car.h, car.y);
+      if (car.y < 3 && (!now || now.d > now.seg.r.w / 2 + 2.4)) this.collide(car);
+      // 높이는 지금 밟은 길을 따라간다
+      const ty = now && now.d <= now.seg.r.w / 2 + 2.4 ? now.y : 0, move = clamp(ty - car.y, -(2 + Math.abs(car.v) * 0.2) * dt, (2 + Math.abs(car.v) * 0.2) * dt);
+      car.y += move;
+      let pitch = 0;
+      if (now && car.y > 0.05) { const s = now.seg, along = ((s.bx - s.ax) * Math.sin(car.h) - (s.bz - s.az) * Math.cos(car.h)) / s.len; pitch = Math.atan((s.hb - s.ha) / s.len) * along; }
+      car.pitch += (pitch - car.pitch) * Math.min(1, dt * 8);
       return now;
+    }
+    // 높은 길에서는 난간 밖으로 못 나간다
+    rail(car) {
+      let best = null, over = 1e9;
+      for (const s of this.grid.near(car.x, car.z, 30)) {
+        const q = segDist(car.x, car.z, s.ax, s.az, s.bx, s.bz); if (Math.abs(s.ha + (s.hb - s.ha) * q.t - car.y) > 2.2) continue;
+        const e = q.d - Math.max(1.2, s.r.w / 2 - 0.9); if (e < over) { over = e; best = q; }
+      }
+      if (!best || over <= 0 || over > 8) return;
+      const k = over / best.d; car.x += (best.x - car.x) * k; car.z += (best.z - car.z) * k;
+      if (over > 0.15) car.hit = Math.max(car.hit, Math.abs(car.v) * 0.4);
+      car.v *= 0.985;
     }
     collide(car) {
       for (const o of [1.4, -1.4]) {

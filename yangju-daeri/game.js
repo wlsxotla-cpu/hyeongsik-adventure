@@ -1,6 +1,6 @@
 // 화면·조작·지도·도착
 (function () {
-  const BUILD = 'c';
+  const BUILD = 'd';
   const $ = id => document.getElementById(id);
   if (!window.THREE) { $('load').textContent = '3D 부품을 못 받았어요. 인터넷 연결 확인 후 새로고침 해주세요.'; return; }
   const T = THREE, { World, wrap, clamp } = Engine;
@@ -15,7 +15,7 @@
     let car = W.spawn('okj25'), dest = null, route = null, auto = false, assist = store('assist') !== false;
     let camMode = store('cam') || 0, time = store('time') || 'night', paused = true, trip = { t: 0, d: 0, bump: 0 };
     let camH = car.h, offT = 0, lastBump = 0, odo = 0;
-    const saved = store('pos'); if (saved && isFinite(saved.x) && !W.insideBuilding(saved.x, saved.z)) car = Object.assign(car, { x: saved.x, z: saved.z, h: saved.h });
+    const saved = store('pos'); if (saved && isFinite(saved.x) && !W.insideBuilding(saved.x, saved.z)) car = Object.assign(car, { x: saved.x, z: saved.z, y: saved.y || 0, h: saved.h });
 
     // 길 안내 선
     let line = null;
@@ -25,8 +25,8 @@
       const p = [], n = route.pts.length;
       for (let i = 0; i < n - 1; i++) {
         const [ax, az] = route.pts[i], [bx, bz] = route.pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (!L) continue;
-        const nx = -(bz - az) / L * 0.45, nz = (bx - ax) / L * 0.45, y = 0.12;
-        p.push(ax - nx, y, az - nz, bx - nx, y, bz - nz, bx + nx, y, bz + nz, ax - nx, y, az - nz, bx + nx, y, bz + nz, ax + nx, y, az + nz);
+        const nx = -(bz - az) / L * 0.45, nz = (bx - ax) / L * 0.45, y = 0.12 + route.hs[i], v = 0.12 + route.hs[i + 1];
+        p.push(ax - nx, y, az - nz, bx - nx, v, bz - nz, bx + nx, v, bz + nz, ax - nx, y, az - nz, bx + nx, v, bz + nz, ax + nx, y, az + nz);
       }
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
       line = new T.Mesh(g, new T.MeshBasicMaterial({ color: '#3f9bff', transparent: true, opacity: 0.72, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -9, polygonOffsetUnits: -9 }));
@@ -51,7 +51,7 @@
     function toRoad() {
       const n = W.nearest(car.x, car.z, 3000, s => W.comp[s.a] === W.main); if (!n) return;
       const s = n.seg; let d = Math.atan2(s.bx - s.ax, -(s.bz - s.az)); if (Math.abs(wrap(d - car.h)) > Math.PI / 2) d += Math.PI;
-      car.x = n.x; car.z = n.z; car.h = wrap(d); car.v = 0; camH = car.h;
+      car.x = n.x; car.z = n.z; car.y = W.heightAt(s, n.x, n.z); car.h = wrap(d); car.v = 0; camH = car.h;
     }
     let toastT;
     function toast(s) { $('toast').textContent = s; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 2600); }
@@ -217,7 +217,7 @@
     tap('astay', () => modal('arrive', false));
 
     // ───── 루프 ─────
-    const camPos = new T.Vector3(); let camReady = false, hudT = 0;
+    const camPos = new T.Vector3(); let camY = 0, hudT = 0;
     function step(dt) {
       const pr = route ? W.progress(route, car.x, car.z) : null;
       let inp = { steer: held.right - held.left, gas: held.gas, brake: held.brake, assist };
@@ -250,16 +250,17 @@
     }
     function view3d(dt) {
       camH = wrap(camH + wrap(car.h - camH) * Math.min(1, dt * 4));
-      model.group.position.set(car.x, 0, car.z); model.group.rotation.y = -car.h;
+      model.group.position.set(car.x, car.y, car.z); model.group.rotation.set(car.pitch, -car.h, 0, 'YXZ');
+      camY += (car.y - camY) * Math.min(1, dt * 6);
       model.group.visible = camMode !== 1;
       if (camMode === 1) {
         const f = [Math.sin(car.h), -Math.cos(car.h)];
-        camera.position.set(car.x + f[0] * 0.5 + Math.cos(car.h) * -0.35, 1.5, car.z + f[1] * 0.5 + Math.sin(car.h) * -0.35);
-        camera.lookAt(camera.position.x + f[0] * 20, 1.2, camera.position.z + f[1] * 20);
+        camera.position.set(car.x + f[0] * 0.5 + Math.cos(car.h) * -0.35, car.y + 1.5, car.z + f[1] * 0.5 + Math.sin(car.h) * -0.35);
+        camera.lookAt(camera.position.x + f[0] * 20, car.y + 1.2 + Math.tan(car.pitch) * 20, camera.position.z + f[1] * 20);
       } else {
         const back = camMode === 2 ? 26 : 9, up = camMode === 2 ? 30 : 4.2, f = [Math.sin(camH), -Math.cos(camH)];
-        camPos.set(car.x - f[0] * back, up, car.z - f[1] * back);
-        camera.position.copy(camPos); camera.lookAt(car.x + f[0] * 8, camMode === 2 ? 0 : 1.5, car.z + f[1] * 8);
+        camPos.set(car.x - f[0] * back, camY + up, car.z - f[1] * back);
+        camera.position.copy(camPos); camera.lookAt(car.x + f[0] * 8, camY + (camMode === 2 ? 0 : 1.5), car.z + f[1] * 8);
       }
       for (const l of sc.labels) { const d = camera.position.distanceTo(l.position); l.visible = d < 700 && d > 14; const s = clamp(d / 90, 0.55, 2.6); l.scale.set(14 * s, 4.4 * s, 1); }
       if (sc.wheel) sc.wheel.children.length && (sc.wheel.rotation.z += dt * 0.25);
@@ -268,9 +269,9 @@
     function frame(dt) {
       let road = null, gas = 0;
       if (!paused) { const r = step(dt); road = r.road; gas = r.inp.gas || 0; }
-      else road = W.roadAt(car.x, car.z, car.h);
+      else road = W.roadAt(car.x, car.z, car.h, car.y);
       Sound.engine(car.v, gas, !paused);
-      saveT += dt; if (saveT > 3) { saveT = 0; store('pos', { x: Math.round(car.x), z: Math.round(car.z), h: car.h }); }
+      saveT += dt; if (saveT > 3) { saveT = 0; store('pos', { x: Math.round(car.x), z: Math.round(car.z), y: Math.round(car.y * 10) / 10, h: car.h }); }
       hud(road, dt);
       if ($('maproom').classList.contains('on')) return;
       sc.update(car.x, car.z, 1); view3d(dt); renderer.render(scene, camera);
@@ -285,6 +286,6 @@
     sc.update(car.x, car.z, 99); view3d(1); drawMini(); renderer.render(scene, camera);
     $('load').remove(); modal('help', true); if (store('seen')) $('go').textContent = '계속 운전 🚗';
     requestAnimationFrame(loop);
-    if (/debug/.test(location.search)) window.__yj = { W, sc, renderer, get car() { return car; }, get dest() { return dest; }, get route() { return route; }, frame, held, run(sec) { for (let i = 0; i < sec * 30 && !paused; i++) step(1 / 30); sc.update(car.x, car.z, 99); view3d(1); hudT = 0; hud(W.roadAt(car.x, car.z, car.h), 1); renderer.render(scene, camera); } };
+    if (/debug/.test(location.search)) window.__yj = { W, sc, renderer, get car() { return car; }, get dest() { return dest; }, get route() { return route; }, frame, held, run(sec) { for (let i = 0; i < sec * 30 && !paused; i++) step(1 / 30); sc.update(car.x, car.z, 99); view3d(1); hudT = 0; hud(W.roadAt(car.x, car.z, car.h, car.y), 1); renderer.render(scene, camera); } };
   }, 60);
 })();
