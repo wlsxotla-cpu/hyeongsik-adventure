@@ -1,6 +1,6 @@
 // 화면·조작·지도·도착
 (function () {
-  const BUILD = 'b';
+  const BUILD = 'c';
   const $ = id => document.getElementById(id);
   if (!window.THREE) { $('load').textContent = '3D 부품을 못 받았어요. 인터넷 연결 확인 후 새로고침 해주세요.'; return; }
   const T = THREE, { World, wrap, clamp } = Engine;
@@ -15,7 +15,7 @@
     let car = W.spawn('okj25'), dest = null, route = null, auto = false, assist = store('assist') !== false;
     let camMode = store('cam') || 0, time = store('time') || 'night', paused = true, trip = { t: 0, d: 0, bump: 0 };
     let camH = car.h, offT = 0, lastBump = 0, odo = 0;
-    const saved = store('pos'); if (saved && isFinite(saved.x)) car = Object.assign(car, { x: saved.x, z: saved.z, h: saved.h });
+    const saved = store('pos'); if (saved && isFinite(saved.x) && !W.insideBuilding(saved.x, saved.z)) car = Object.assign(car, { x: saved.x, z: saved.z, h: saved.h });
 
     // 길 안내 선
     let line = null;

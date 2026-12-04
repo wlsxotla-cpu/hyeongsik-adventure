@@ -1,5 +1,6 @@
 // 지도·주행·길찾기 로직 (화면 없음, node sim.js 로 검증)
 (function (g) {
+  const OKJ = typeof require !== 'undefined' ? require('./okj.js') : g.OKJ;
   const WIDTH = [11, 15, 14, 13, 9.5, 7, 7, 5.5, 4.5, 6.5];
   const LIMIT = [100, 80, 60, 60, 50, 50, 30, 20, 20, 40];
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -11,6 +12,11 @@
     const t = L ? clamp(((px - ax) * dx + (pz - az) * dz) / L, 0, 1) : 0;
     const x = ax + t * dx, z = az + t * dz;
     return { d: Math.hypot(px - x, pz - z), x, z, t };
+  }
+  function inPoly(p, x, z) {
+    let c = false;
+    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c;
+    return c;
   }
   class Grid {
     constructor(size) { this.s = size; this.m = new Map(); }
@@ -74,7 +80,7 @@
         const o = Object.assign({}, q, { x, z });
         o.gate = this.mainSeg(x, z);
         if (q.fixed) o.spots = [[x, z]];
-        else if (q.id === 'okj25') o.spots = this.freeSpots(x, z, 9, 15, 34, 260);
+        else if (q.id === 'okj25') o.spots = [OKJ.center]; // 실제 단지 안 (건물은 okj.js)
         else if (!['cheonbo', 'bulgok', 'gamak'].includes(q.id)) o.spots = this.freeSpots(x, z, 1, 22, 1, 320);
         else o.spots = [[x, z]];
         return o;
@@ -90,6 +96,7 @@
         if (this.places.some(q => q.spots.some(s => Math.hypot(s[0] - cx, s[1] - cz) < (q.fixed ? 45 : 24)))) continue;
         // 두 자료의 오차로 길 한가운데에 걸친 건물은 뺀다
         if (this.onRoad(p)) { this.blocked++; continue; }
+        if (inPoly(OKJ.boundary, cx, cz) || OKJ.around.some(c => inPoly(c[3], cx, cz))) continue;
         const o = { kind, levels, hgt, p, cx, cz };
         this.buildings.push(o);
         for (let i = 0; i < p.length; i += 2) {
@@ -97,12 +104,14 @@
           this.bgrid.add(e.ax, e.az, e.bx, e.bz, e);
         }
       }
+      this.complex = this.fillAround();
       this.guessed = this.fillNewTown();
+      for (const b of OKJ.blocks.concat(OKJ.low)) this.solid(b.p);
       // 랜드마크 몸체도 부딪히게
       for (const q of this.places) {
-        if (['cheonbo', 'bulgok', 'gamak', 'lake', 'nari', 'gisan', 'songchu'].includes(q.id)) continue;
+        if (['okj25', 'cheonbo', 'bulgok', 'gamak', 'lake', 'nari', 'gisan', 'songchu'].includes(q.id)) continue;
         for (const [x, z] of q.spots) {
-          const h = q.id === 'okj25' ? 9 : 10, c4 = [[x - h, z - h * .6], [x + h, z - h * .6], [x + h, z + h * .6], [x - h, z + h * .6]];
+          const h = 10, c4 = [[x - h, z - h * .6], [x + h, z - h * .6], [x + h, z + h * .6], [x - h, z + h * .6]];
           c4.forEach((a, i) => { const b = c4[(i + 1) % 4]; this.bgrid.add(a[0], a[1], b[0], b[1], { ax: a[0], az: a[1], bx: b[0], bz: b[1] }); });
         }
       }
@@ -120,6 +129,8 @@
         if (!road || road.d - road.seg.r.w / 2 < 22) continue;
         const any = this.nearest(x, z, 30); if (any && any.d - any.seg.r.w / 2 < 16) continue;
         if (real.some(b => Math.hypot(b.cx - x, b.cz - z) < 110)) continue;
+        if (Math.hypot(x - OKJ.center[0], z - OKJ.center[1]) < 650) continue; // 25단지 둘레는 실제 단지 경계만 채운다
+        if (OKJ.around.some(c => inPoly(c[3], x, z))) continue;
         if (this.places.some(q => q.spots.some(s => Math.hypot(s[0] - x, s[1] - z) < 40))) continue;
         if (green.some(a => inArea(a[1], x, z))) continue;
         const w = 13, d = 5.5, o = { kind: 1, levels: 15 + Math.floor(rand(x, z, 22) * 11), p: [x - w, z - d, x + w, z - d, x + w, z + d, x - w, z + d], cx: x, cz: z, guess: true };
@@ -127,6 +138,50 @@
         for (let i = 0; i < 8; i += 2) { const j = (i + 2) % 8, e = { ax: o.p[i], az: o.p[i + 1], bx: o.p[j], bz: o.p[j + 1], b: o }; this.bgrid.add(e.ax, e.az, e.bx, e.bz, e); }
       }
       return made.length;
+    }
+    // 몸체 하나를 부딪히는 벽으로 등록
+    solid(p) {
+      let cx = 0, cz = 0; for (let i = 0; i < p.length; i += 2) { cx += p[i]; cz += p[i + 1]; }
+      const o = { cx: cx / (p.length / 2), cz: cz / (p.length / 2), p };
+      for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; this.bgrid.add(p[i], p[i + 1], p[j], p[j + 1], { ax: p[i], az: p[i + 1], bx: p[j], bz: p[j + 1], b: o }); }
+    }
+    insideBuilding(x, z) {
+      if (OKJ.blocks.concat(OKJ.low).some(b => inPoly(b.p, x, z))) return true;
+      for (const e of this.bgrid.near(x, z, 40)) if (e.b && e.b.p && inPoly(e.b.p, x, z)) return true;
+      return false;
+    }
+    // 주변 새 단지: 실제 경계 안에, 긴 변 방향으로 맞춰 동을 늘어놓는다 (동 위치는 추정)
+    fillAround() {
+      let made = 0;
+      for (const [name, type, count, poly] of OKJ.around) {
+        const tower = type === 'tower', w = tower ? 15 : 11, d = tower ? 6 : 5;
+        let ang = 0, long = 0;
+        for (let i = 0; i < poly.length; i += 2) { const j = (i + 2) % poly.length, dx = poly[j] - poly[i], dz = poly[j + 1] - poly[i + 1], L = Math.hypot(dx, dz); if (L > long) { long = L; ang = Math.atan2(dz, dx); } }
+        if (tower) ang = Math.PI / 6; // 25단지와 같은 향
+        const c = Math.cos(ang), s = Math.sin(ang), mx = poly[0], mz = poly[1], all = [];
+        // 촘촘한 격자에서 들어가는 자리를 모두 찾고, 서로 가장 멀리 떨어지게 고른다
+        for (let u = -320; u <= 320; u += 6) for (let v = -320; v <= 320; v += 6) {
+          const x = mx + u * c - v * s, z = mz + u * s + v * c;
+          const p = [].concat(...[[-w, -d], [w, -d], [w, d], [-w, d]].map(([a, b]) => [x + a * c - b * s, z + a * s + b * c]));
+          const m = [].concat(...[[-w - 5, -d - 5], [w + 5, -d - 5], [w + 5, d + 5], [-w - 5, d + 5]].map(([a, b]) => [x + a * c - b * s, z + a * s + b * c]));
+          let ok = true; for (let i = 0; i < 8; i += 2) if (!inPoly(poly, m[i], m[i + 1])) { ok = false; break; }
+          if (ok && !this.onRoad(m)) all.push({ x, z, u, v, p });
+        }
+        const got = [];
+        for (let gap = tower ? 52 : 34; gap >= 20 && got.length < count; gap -= 4) {
+          for (const q of all) {
+            if (got.length >= count) break;
+            if (got.every(o => Math.abs(o.u - q.u) >= 2 * w + 7 || Math.abs(o.v - q.v) >= Math.max(2 * d + 8, gap * (tower ? 0.9 : 0.6)))) got.push(q);
+          }
+        }
+        for (const q of got) {
+          const r = rand(q.x, q.z, 31);
+          const levels = tower ? 20 + Math.floor(r * 8) : type === 'villa4' ? 4 : 3;
+          const o = { kind: tower ? 1 : 5, levels, p: q.p, cx: q.x, cz: q.z, guess: true, complex: name };
+          this.buildings.push(o); this.solid(q.p); made++;
+        }
+      }
+      return made;
     }
     onRoad(p) {
       const side = (ax, az, bx, bz, x, z) => (bx - ax) * (z - az) - (bz - az) * (x - ax);
@@ -304,6 +359,6 @@
       }
     }
   }
-  const api = { World, segDist, wrap, clamp, rand, WIDTH, LIMIT };
+  const api = { World, inPoly, segDist, wrap, clamp, rand, WIDTH, LIMIT };
   if (typeof module !== 'undefined') module.exports = api; else g.Engine = api;
 })(this);

@@ -1,6 +1,6 @@
 // 3D 풍경: 지면·산·도로·건물·가로수·신호등·랜드마크 (그림은 전부 코드)
 (function (g) {
-  const T = g.THREE, { rand, wrap } = g.Engine;
+  const T = g.THREE, { rand, wrap, inPoly } = g.Engine, OKJ = g.OKJ;
   const CHUNK = 400, RADIUS = 2;
 
   // ───── 도형 모으기 ─────
@@ -201,7 +201,7 @@
       const asphalt = C('#43464d'), alley = C('#6a6863'), side = C('#9c978c'), yellow = C('#d9a932'), white = C('#c9ccd0');
       const near = (x, z, pad) => { const n = W.nearest(x, z, 24); return n && n.d < n.seg.r.w / 2 + pad; };
       const inBld = (x, z) => { for (const e of W.bgrid.near(x, z, 7)) if (e.b && Math.hypot(e.b.cx - x, e.b.cz - z) < 9) return true; return false; };
-      const clearPlace = (x, z) => !W.places.some(p => p.spots.some(s => Math.hypot(s[0] - x, s[1] - z) < 20));
+      const clearPlace = (x, z) => !inPoly(OKJ.boundary, x, z) && !W.places.some(p => p.spots.some(s => Math.hypot(s[0] - x, s[1] - z) < 20));
       for (const s of o.segs) {
         const r = s.r, w = r.w, col = r.c === 8 || r.c === 7 ? alley : asphalt, y = 0.02 + (9 - r.c) * 0.001;
         const dx = (s.bx - s.ax) / s.len, dz = (s.bz - s.az) / s.len, nx = -dz, nz = dx;
@@ -304,6 +304,62 @@
       solid.poly(p, h, roof);
       if (kind === 1) solid.box(b.cx, h, b.cz, 5, 2.6, 5, col.clone().multiplyScalar(0.8));
     }
+    // 옥정25단지: 동 위치·층수는 okj.js (LH 배치도), 겉모습은 추정
+    okj25() {
+      const m = new Mesher(), ground = new Mesher(), walls = new Mesher(true);
+      const white = C('#ebe7de'), base = C('#6b625b'), brown = C('#a4603f'), gray = C('#8f9091');
+      const center = p => { let x = 0, z = 0; for (let i = 0; i < p.length; i += 2) { x += p[i]; z += p[i + 1]; } return [x / (p.length / 2), z / (p.length / 2)]; };
+      // 사각형의 방향·크기
+      const frame = p => { const [x, z] = center(p), ux = p[2] - p[0], uz = p[3] - p[1], w = Math.hypot(ux, uz), d = Math.hypot(p[4] - p[2], p[5] - p[3]); return { x, z, w, d, ry: Math.atan2(-uz, ux), tx: ux / w, tz: uz / w }; };
+      const sides = (me, p, y0, y1, col, uv) => { for (let i = 0; i < 8; i += 2) { const j = (i + 2) % 8, L = Math.hypot(p[j] - p[i], p[j + 1] - p[i + 1]), q = [[p[i], y0, p[i + 1]], [p[j], y0, p[j + 1]], [p[j], y1, p[j + 1]], [p[i], y1, p[i + 1]]]; me.quad(q[0], q[1], q[2], q[3], col, uv ? [[0, y0 / 11.6], [L / 12.8, y0 / 11.6], [L / 12.8, y1 / 11.6], [0, y1 / 11.6]] : undefined); } };
+      ground.poly(OKJ.boundary, 0.01, C('#a9a398'));
+      for (const g2 of OKJ.garden) ground.poly(g2.p, 0.07, C(g2.col));
+      for (const p of OKJ.parking) {
+        ground.poly(p, 0.1, C('#55585e'));
+        const f = frame(p);
+        for (let k = -f.w / 2 + 2.6; k < f.w / 2 - 1; k += 2.6) for (const q of [-f.d / 4, f.d / 4]) m.box(f.x + f.tx * k - f.tz * q, 0.11, f.z + f.tz * k + f.tx * q, 0.12, 0.02, 4.6, C('#c9ccd0'), f.ry);
+      }
+      for (const p of OKJ.paths) ground.poly(p, 0.13, C('#6d6f74'));
+      for (const b of OKJ.blocks) {
+        const f = frame(b.p);
+        sides(m, b.p, 0, 8.7, base);
+        sides(walls, b.p, 8.7, b.h, white, true);
+        m.poly(b.p, b.h, gray);
+        m.box(f.x, b.h, f.z, f.w + 0.5, 1.1, f.d + 0.5, brown, f.ry);
+        m.box(f.x, b.h + 1.1, f.z, Math.min(6, f.w * 0.5), 2.6, Math.min(5, f.d * 0.6), white, f.ry);
+        // 세로 갈색 띠: 긴 면 양쪽 한 줄
+        const long = f.w >= f.d, off = (long ? f.w : f.d) * 0.28;
+        m.box(f.x + (long ? f.tx : -f.tz) * off, 8.7, f.z + (long ? f.tz : f.tx) * off, long ? 2.4 : f.w + 0.3, b.h - 8.7, long ? f.d + 0.3 : 2.4, brown, f.ry);
+        m.box(f.x, 8.7, f.z, f.w + 0.35, 0.5, f.d + 0.35, C('#d6d0c4'), f.ry);
+      }
+      for (const b of OKJ.low) {
+        const f = frame(b.p);
+        sides(m, b.p, 0, b.h, C('#8d8279')); m.poly(b.p, b.h, C('#6f8f55'));
+        m.box(f.x, 0.4, f.z, f.w + 0.2, Math.min(2.4, b.h - 1), f.d + 0.2, C('#4a5a68'), f.ry);
+        if (b.name) { const sp = label(b.name, null, 'rgba(60,60,64,.9)'); sp.scale.set(6.4, 2, 1); sp.position.set(f.x, b.h + 1.8, f.z); this.scene.add(sp); }
+      }
+      // 동 번호: 동마다 가장 높은 부분에
+      for (let d = 2501; d <= 2508; d++) {
+        const part = OKJ.blocks.filter(b => b.dong === d).sort((a, b) => b.h - a.h)[0], [x, z] = center(part.p);
+        const sp = label(`${d}동`, null, 'rgba(120,70,50,.9)'); sp.scale.set(8, 2.5, 1); sp.position.set(x, part.h + 6, z); this.scene.add(sp);
+      }
+      // 울타리 화단과 나무 (정문은 비움)
+      const B = OKJ.boundary, [ex, ez] = OKJ.entrance;
+      for (let i = 0; i < B.length; i += 2) {
+        const j = (i + 2) % B.length, dx = B[j] - B[i], dz = B[j + 1] - B[i + 1], L = Math.hypot(dx, dz);
+        for (let t = 2; t < L; t += 4) {
+          const x = B[i] + dx * t / L, z = B[i + 1] + dz * t / L; if (Math.hypot(x - ex, z - ez) < 11) continue;
+          m.box(x, 0, z, 4, 0.7, 0.8, C('#55764a'), Math.atan2(-dz, dx));
+          if (Math.floor(t / 4) % 3 === 0) this.tree(m, x, z);
+        }
+      }
+      // 정문
+      const f = frame(OKJ.paths[0]);
+      for (const q of [-7, 7]) m.box(ex + f.tx * q, 0, ez + f.tz * q, 1.4, 5, 1.4, C('#7a6a5e'), f.ry);
+      m.box(ex, 5, ez, 16, 1.2, 1.6, brown, f.ry);
+      const sp = label('옥정25단지 정문', null, 'rgba(30,60,50,.92)'); sp.scale.set(9, 2.8, 1); sp.position.set(ex, 8.2, ez); this.scene.add(sp);
+      this.scene.add(ground.mesh(this.mat.flat), m.mesh(this.mat.solid), walls.mesh(this.mat.wall[1]));
+    }
     landmarks() {
       this.labels = [];
       for (const q of this.W.places) {
@@ -318,18 +374,7 @@
         let top = 16;
         const sign = (text) => { const [px, pz] = at(0, 12); const sp = label(text, null, 'rgba(30,60,50,.92)'); sp.scale.set(9, 2.8, 1); sp.position.set(px, 3, pz); this.scene.add(sp); };
         switch (q.id) {
-          case 'okj25': {
-            q.spots.forEach(([tx, tz], i) => {
-              const w = 20, d = 11, h = 75, fm = new Mesher(true), col = C('#ece5d8');
-              const co = [[tx - w / 2, tz - d / 2], [tx + w / 2, tz - d / 2], [tx + w / 2, tz + d / 2], [tx - w / 2, tz + d / 2]];
-              co.forEach((a, k) => { const b2 = co[(k + 1) % 4], L = k % 2 ? d : w; fm.quad([a[0], 0, a[1]], [b2[0], 0, b2[1]], [b2[0], h, b2[1]], [a[0], h, a[1]], col, [[0, 0], [L / 12.8, 0], [L / 12.8, h / 12], [0, h / 12]]); });
-              this.scene.add(fm.mesh(this.mat.wall[1]));
-              m.box(tx, h, tz, w + .6, 1.2, d + .6, C('#b9765a')); m.box(tx, h + 1.2, tz, 7, 3, 6, C('#d9d2c4')); m.box(tx, 0, tz, w + .8, 3.4, d + .8, C('#8d7b6d'));
-              m.box(tx - w / 2 + 1, 3.4, tz, 2.2, h - 3.4, d + .5, C('#b9765a'));
-              for (const f of [1, -1]) { const sp = label(`${2501 + i}동`, null, 'rgba(120,70,50,.9)'); sp.scale.set(7, 2.2, 1); sp.position.set(tx, 66, tz + f * 7); this.scene.add(sp); }
-            });
-            top = 86; break;
-          }
+          case 'okj25': this.okj25(); top = 84; break;
           case 'koteri':
             B(0, 0, 0, 22, 14, 10, '#d9dee4'); B(-7, 0, 1, 7, 17, 11, '#2e5f8f'); for (let y = 3; y < 13; y += 3.4) B(3.5, y, 5.1, 14, 1.8, 0.15, '#5f7f9c'); B(3.5, 0, 6, 6, 3.2, 2.4, '#8f9aa6');
             ['#c4574e', '#d9a441', '#4f9a72', '#4a73b5', '#8a5fa8'].forEach((col, i) => B(-1 + i * 2.6, 14, 5, 2.2, 1.1, 0.4, col));
