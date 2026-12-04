@@ -442,10 +442,10 @@
     return c;
   }
   // 손님 차 (오늘은 세단)
-  function carModel() {
+  function carModel(style) {
     const gr = new T.Group(), lam = c => new T.MeshLambertMaterial({ color: c });
     const box = (w, h, d, m, x, y, z) => { const o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.set(x, y, z); gr.add(o); return o; };
-    const body = lam('#d8dde4'), glass = lam('#1d2b3d'), dark = lam('#17191d');
+    const body = lam(style ? style.color : '#d8dde4'), glass = lam('#1d2b3d'), dark = lam('#17191d');
     box(1.86, 0.55, 4.6, body, 0, 0.68, 0); box(1.8, 0.2, 4.4, dark, 0, 0.36, 0);
     const cab = new T.BoxGeometry(1.72, 0.58, 2.35), pos = cab.attributes.position;
     for (let i = 0; i < pos.count; i++) if (pos.getY(i) > 0) { pos.setZ(i, pos.getZ(i) * 0.62); pos.setX(i, pos.getX(i) * 0.9); }
@@ -459,6 +459,7 @@
     const beam = canvasTex(64, 128, x => { x.translate(32, 76); x.scale(1, 1.7); const gd = x.createRadialGradient(0, 0, 2, 0, 0, 30); gd.addColorStop(0, 'rgba(255,236,190,.38)'); gd.addColorStop(1, 'rgba(255,236,190,0)'); x.fillStyle = gd; x.fillRect(-32, -45, 64, 90); });
     const bm = new T.Mesh(new T.PlaneGeometry(11, 24), new T.MeshBasicMaterial({ map: beam, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
     bm.rotation.x = -Math.PI / 2; bm.position.set(0, 0.09, -14); gr.add(bm);
+    if (style) gr.scale.set(style.sx, style.sy, 1);
     return { group: gr, beam: bm, tail, wheels };
   }
   g.Art = { Scenery, carModel };

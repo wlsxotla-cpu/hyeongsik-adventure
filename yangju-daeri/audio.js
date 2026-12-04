@@ -27,6 +27,8 @@
     arrive() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.12, 0.5, 0.12, 'triangle')); },
     bump() { tone(70, 0, 0.25, 0.2, 'square'); },
     tap() { tone(660, 0, 0.08, 0.06); },
+    ring() { [880, 1175, 880, 1175].forEach((f, i) => tone(f, i * 0.16, 0.14, 0.07, 'sine')); },
+    coin() { [988, 1319].forEach((f, i) => tone(f, i * 0.09, 0.25, 0.09, 'triangle')); },
     toggle() { on = !on; localStorage.setItem('yjd.snd', on ? '1' : '0'); return on; },
     get on() { return on; },
   };

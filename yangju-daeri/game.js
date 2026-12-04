@@ -1,6 +1,6 @@
 // 화면·조작·지도·도착
 (function () {
-  const BUILD = 'd';
+  const BUILD = 'e';
   const $ = id => document.getElementById(id);
   if (!window.THREE) { $('load').textContent = '3D 부품을 못 받았어요. 인터넷 연결 확인 후 새로고침 해주세요.'; return; }
   const T = THREE, { World, wrap, clamp } = Engine;
@@ -10,7 +10,9 @@
     const W = new World(MAP, PLACES);
     const renderer = new T.WebGLRenderer({ canvas: $('gl'), antialias: true, logarithmicDepthBuffer: false, powerPreference: 'high-performance' });
     const scene = new T.Scene(), camera = new T.PerspectiveCamera(62, 2, 0.8, 9000);
-    const sc = new Art.Scenery(W, scene), model = Art.carModel(); scene.add(model.group);
+    const sc = new Art.Scenery(W, scene); let model = Art.carModel(); scene.add(model.group);
+    const job = Object.assign(Call.newJob(), store('job') || {}); let ride = null, offers = null;
+    function useCar(style) { scene.remove(model.group); model.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); model = Art.carModel(style); scene.add(model.group); model.beam.visible = time !== 'day'; }
     const visited = new Set(store('visited') || ['okj25']);
     let car = W.spawn('okj25'), dest = null, route = null, auto = false, assist = store('assist') !== false;
     let camMode = store('cam') || 0, time = store('time') || 'night', paused = true, trip = { t: 0, d: 0, bump: 0 };
@@ -39,11 +41,12 @@
       dest = q; trip = { t: 0, d: 0, bump: 0 };
       route = q ? W.route(car.x, car.z, q.x, q.z) : null; drawRoute();
       beacon.visible = !!q; if (q) beacon.position.set(q.gate.x, 80, q.gate.z);
-      store('dest', q ? q.id : null);
+      store('dest', q && q.id !== 'drop' ? q.id : null);
       $('goalname').textContent = q ? `${q.emoji} ${q.name}` : '자유 주행 중';
       if (!q) { $('goalsub').textContent = '🗺 지도에서 목적지를 고르세요'; $('turn').textContent = ''; setAuto(false); }
     }
     function teleport(q) {
+      if (ride) return;
       car = W.spawn(q.id); camH = car.h; dest = null; setDest(null);
       sc.update(car.x, car.z, 99); visit(q); toast(`${q.emoji} ${q.name} 앞으로 이동했어요`);
     }
@@ -52,12 +55,13 @@
       const n = W.nearest(car.x, car.z, 3000, s => W.comp[s.a] === W.main); if (!n) return;
       const s = n.seg; let d = Math.atan2(s.bx - s.ax, -(s.bz - s.az)); if (Math.abs(wrap(d - car.h)) > Math.PI / 2) d += Math.PI;
       car.x = n.x; car.z = n.z; car.y = W.heightAt(s, n.x, n.z); car.h = wrap(d); car.v = 0; camH = car.h;
+      if (ride) ride.lose(8);
     }
     let toastT;
-    function toast(s) { $('toast').textContent = s; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 2600); }
+    function toast(s, ms) { $('toast').textContent = s; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), ms || 2600); }
     function setAuto(v) {
       if (v && !route) { toast('먼저 🗺 지도에서 목적지를 고르세요'); v = false; }
-      auto = v; $('bauto').classList.toggle('on', v); if (v) { setGear(1); toast('🤖 자동운전 — 아무 조작이나 하면 꺼져요'); }
+      auto = v; $('bauto').classList.toggle('on', v); if (v) { setGear(1); if (ride) ride.auto = true; toast(ride ? '🤖 자동 — 이번 콜은 팁 없음, 별 3개까지' : '🤖 자동운전 — 아무 조작이나 하면 꺼져요'); }
     }
 
     // ───── 화면 크기·회전 ─────
@@ -107,7 +111,7 @@
     $('bsnd').querySelector('span').textContent = Sound.on ? '🔊' : '🔇';
     const modal = (id, on) => { $(id).classList.toggle('on', on); paused = !!document.querySelector('.modal.on'); if (on) { pointers.clear(); recompute(); } };
     tap('bhelp', () => modal('help', true));
-    tap('go', () => { modal('help', false); if (!store('seen')) { store('seen', true); setDest(W.places.find(p => p.id === 'koteri')); toast('파란 선을 따라 연구원까지 가 보세요'); } });
+    tap('go', () => { modal('help', false); if (!store('seen2')) { store('seen', true); store('seen2', true); openCalls(); } });
     const assistText = () => $('assist').textContent = '운전 도우미: ' + (assist ? '켬' : '끔');
     tap('assist', () => { assist = !assist; store('assist', assist); assistText(); }); assistText();
     tap('reset', () => { toRoad(); modal('help', false); toast('가까운 길 위로 옮겼어요'); });
@@ -171,8 +175,9 @@
       for (const b of $('list').children) b.classList.toggle('sel', b.dataset.id === q.id);
       const r = W.route(car.x, car.z, q.x, q.z);
       $('info').innerHTML = `<b>${q.emoji} ${q.name}</b> · ${q.area}<br>${q.desc}${q.approx ? ' <span style="color:#ffd77a">(위치 대략)</span>' : ''}<br>도로 거리 ${r ? km(r.len) : '-'}<div class="btns"><button class="main" id="mroute">🚗 길 안내</button><button id="mtp">⚡ 바로 이동</button></div>`;
-      $('mroute').onclick = () => { setDest(q); closeMap(); };
-      $('mtp').onclick = () => { teleport(q); closeMap(); };
+      if (ride) $('info').innerHTML = `<b>${q.emoji} ${q.name}</b><br>콜 중에는 목적지를 바꿀 수 없어요`;
+      else $('mroute').onclick = () => { setDest(q); closeMap(); };
+      if (!ride) $('mtp').onclick = () => { teleport(q); closeMap(); };
       drawBig();
     }
     function openMap() { selected = null; modal('maproom', true); buildList(); $('info').innerHTML = `📍 도장 <b>${visited.size}/${W.places.length}</b><br>장소를 고르면 길과 설명이 나와요`; drawBig(); }
@@ -216,21 +221,102 @@
     tap('amap', () => { $('arrive').classList.remove('on'); openMap(); });
     tap('astay', () => modal('arrive', false));
 
+    // ───── 대리 콜 ─────
+    const saveJob = () => store('job', job);
+    const dist = d => d < 950 ? Math.round(d / 50) * 50 + 'm' : (d / 1000).toFixed(1) + 'km';
+    function jobLine() { const lv = Call.level(job), r = Call.rating(job); return `🕘 ${Call.clockText(job.clock)} · ${job.day}일째 · 💰 ${Call.won(job.money)} · ${Call.LEVELS[lv].name}${job.calls ? ' · ⭐' + r.toFixed(1) : ''}`; }
+    function button(text, fn, cls) { const b = document.createElement('button'); b.textContent = text; if (cls) b.className = cls; b.onclick = () => { Sound.start(); Sound.tap(); fn(); }; $('cbtns').appendChild(b); return b; }
+    function callView(view) {
+      const body = $('cbody'); body.innerHTML = ''; $('cbtns').innerHTML = ''; $('cstat').textContent = jobLine();
+      if (view === 'shop') {
+        $('ctitle').textContent = '🛒 장비';
+        const grid = document.createElement('div'); grid.className = 'shop'; body.appendChild(grid);
+        for (const it of Call.ITEMS) {
+          const have = job.items.includes(it.id), locked = it.lv && Call.level(job) < it.lv, b = document.createElement('button');
+          b.innerHTML = `<b>${it.name} · ${have ? '보유' : Call.won(it.price)}</b><span>${it.desc}${locked ? ' (' + Call.LEVELS[it.lv].name + '부터)' : ''}</span>`;
+          if (have) b.className = 'have'; else b.disabled = locked || job.money < it.price;
+          b.onclick = () => { if (Call.buy(job, it.id)) { Sound.coin(); offers = null; saveJob(); toast(it.name + ' 구입!'); callView('shop'); } };
+          grid.appendChild(b);
+        }
+        button('← 콜 목록', () => callView(), 'main'); button('✕ 닫기', () => modal('callroom', false));
+        return;
+      }
+      if (ride) {
+        $('ctitle').textContent = '📱 운행 중';
+        body.innerHTML = `<div class="offer"><span class="tag">${ride.o.who} · ${ride.T.name} · ${ride.o.car.name}</span><span>🏁 ${ride.o.to.name}</span><b class="fare">${Call.won(ride.o.fare)}</b></div>`;
+        button('계속 운전', () => modal('callroom', false), 'main');
+        button('콜 취소 (별 1개)', () => { job.calls++; job.stars += 1; endRide(); saveJob(); offers = null; callView(); toast('콜을 취소했어요'); });
+        return;
+      }
+      if (job.clock >= Call.SHIFT) {
+        $('ctitle').textContent = '🌅 오늘 영업 끝';
+        body.innerHTML = `<div class="offer"><span>${job.day}일째 밤 · 콜 ${job.todayN}건</span><b class="fare">${Call.won(job.today)}</b><span>${job.today >= 100000 ? '대단해요! 오늘은 벌이가 좋았어요.' : '내일은 10만원을 목표로 해 봐요.'}</span></div>`;
+        button('🌙 다음 날 밤 시작', () => { Call.nextDay(job); offers = null; saveJob(); callView(); }, 'main');
+        button('🛒 장비', () => callView('shop')); button('✕ 닫기', () => modal('callroom', false));
+        return;
+      }
+      $('ctitle').textContent = '📱 대리 콜';
+      if (!offers || !offers.length) offers = Call.makeOffers(W, job, car);
+      if (!offers.length) body.innerHTML = '<div class="offer">지금은 콜이 없어요. 새로 고쳐 보세요.</div>';
+      for (const o of offers) {
+        const T = Call.TYPES[o.type], el = document.createElement('div'); el.className = 'offer';
+        el.innerHTML = `<span class="tag">${T.name} · ${o.car.name}</span><b class="fare">${Call.won(o.fare)}${o.night ? ' <small>심야</small>' : ''}</b><span>🙋 ${o.from.name}</span><span>🏁 ${o.to.name}</span><span>🛣 ${dist(o.len)} · 손님까지 ${o.walk}분</span><q>“${T.say}”</q>`;
+        const b = document.createElement('button'); b.textContent = '수락'; b.onclick = () => { Sound.start(); accept(o); }; el.appendChild(b); body.appendChild(el);
+      }
+      button('🔄 다른 콜 (5분)', () => { job.clock += 5; offers = null; saveJob(); callView(); }, 'main');
+      button('🛒 장비', () => callView('shop')); button('✕ 닫기', () => modal('callroom', false));
+    }
+    function openCalls() { modal('callroom', true); callView(); }
+    function accept(o) {
+      const rt = W.route(o.from.x, o.from.z, o.to.x, o.to.z); if (!rt) { offers = null; return callView(); }
+      modal('callroom', false); Sound.ring();
+      $('mtitle').textContent = job.items.includes('kick') ? '🛴 손님에게 가는 중…' : '🏃 손님에게 가는 중…';
+      $('mbody').textContent = `${o.from.name} · ${o.walk}분`; modal('moving', true);
+      job.clock += o.walk; offers = null; saveJob(); setAuto(false);
+      setTimeout(() => {
+        useCar(o.car); car = Object.assign(W.spawnAt(o.from, rt), { pow: o.car.pow }); camH = car.h; camY = car.y; setGear(1);
+        ride = new Call.Ride(W, job, o); setDest(o.to); sc.update(car.x, car.z, 99); view3d(1);
+        $('ride').classList.add('on'); modal('moving', false); hudT = 0; toast(`${o.who}: “${ride.T.say}”`, 4200);
+      }, 1300);
+    }
+    function endRide() { ride = null; $('ride').classList.remove('on'); setDest(null); useCar(null); car.pow = 1; }
+    function finish() {
+      const o = ride.o, r = ride.settle(job); car.v = 0; Sound.coin(); Sound.arrive(); saveJob();
+      const row = (a, b, c) => `<div class="row${c ? ' total' : ''}"><span>${a}</span><span>${b}</span></div>`;
+      $('stitle').textContent = `🏁 도착  ${'⭐'.repeat(r.stars)}`;
+      $('sbody').innerHTML = `<p>${o.who}: “${['', '다시는 안 부를래요.', '좀 불안했어요.', '수고하셨어요.', '편하게 왔어요, 고마워요.', '최고예요! 다음에 또 부탁해요.'][r.stars]}”</p>` +
+        row(`승차감 ${r.comfort} · ${Math.floor(r.time / 60)}분 ${Math.round(r.time % 60)}초 ${r.onTime ? '(시간 맞춤)' : '(늦음)'}`, '') + row('요금', Call.won(r.fare)) + row('중개 수수료 20%', Call.won(-r.fee)) + row('팁', Call.won(r.tip)) + (r.fine ? row('과태료', Call.won(-r.fine)) : '') + row('이번 콜 수입', Call.won(r.net), true) + `<p style="font-size:12px;color:#ffd77a">${jobLine()}</p>`;
+      $('snext').textContent = r.over ? '🌅 오늘 정산 보기' : '📱 다음 콜';
+      endRide(); modal('settle', true);
+    }
+    tap('bcall', openCalls);
+    tap('snext', () => { modal('settle', false); openCalls(); });
+    tap('sstay', () => modal('settle', false));
+    function rideHud() {
+      const c = ride.comfort, left = Math.max(0, ride.o.expect - ride.t), mm = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+      $('rwho').textContent = `${ride.o.who} · ${ride.T.name}`;
+      $('rnum').textContent = Math.round(c); const b = $('rbar').firstChild; b.style.width = c + '%'; b.style.background = c >= 75 ? '#5fd08f' : c >= 45 ? '#e8c15a' : '#e5735f';
+      $('rinfo').textContent = `${left > 0 ? '⏱ 약속 ' + mm(left) : '⏱ 약속 시간 지남'} · 🕘 ${Call.clockText(job.clock)} · ${Call.won(ride.o.fare)}`;
+    }
+
     // ───── 루프 ─────
     const camPos = new T.Vector3(); let camY = 0, hudT = 0;
     function step(dt) {
       const pr = route ? W.progress(route, car.x, car.z) : null;
       let inp = { steer: held.right - held.left, gas: held.gas, brake: held.brake, assist };
-      if (auto && route) { inp = W.pilot(car, route, pr.done); }
+      if (auto && route) { inp = W.pilot(car, route, pr.done); if (ride && Math.hypot(car.x - dest.gate.x, car.z - dest.gate.z) < 28) { inp.gas = 0; inp.brake = 1; } }
       const ox = car.x, oz = car.z;
       const road = W.step(car, inp, dt);
       if (!isFinite(car.x)) { car = W.spawn('okj25'); }
       const moved = Math.hypot(car.x - ox, car.z - oz); trip.d += moved; odo += moved; if (dest) trip.t += dt;
-      lastBump -= dt; if (car.hit > 3 && lastBump <= 0) { lastBump = 1.2; trip.bump++; Sound.bump(); toast(auto ? '앗, 부딪혔어요' : '💥 앗! 막히면 D/R 버튼으로 후진'); }
+      lastBump -= dt; if (car.hit > 3 && lastBump <= 0) { lastBump = 1.2; trip.bump++; Sound.bump(); if (!ride) toast(auto ? '앗, 부딪혔어요' : '💥 앗! 막히면 D/R 버튼으로 후진'); }
+      if (ride) { job.clock += Call.RATE * dt; for (const line of ride.tick(car, inp, road, dt)) toast(line); }
       if (dest && route) {
         offT = pr.off > 45 ? offT + dt : 0;
         if (offT > 2.5) { offT = 0; route = W.route(car.x, car.z, dest.x, dest.z); drawRoute(); toast('길을 다시 찾았어요'); }
-        if (Math.hypot(car.x - dest.gate.x, car.z - dest.gate.z) < 25) arrive();
+        const left = Math.hypot(car.x - dest.gate.x, car.z - dest.gate.z);
+        if (ride) { if (left < 36 && Math.abs(car.v) < 1.5) finish(); }
+        else if (left < 25) arrive();
       }
       model.tail.color.set(inp.brake ? '#ff3b30' : '#8c1f1c');
       return { road, inp };
@@ -243,9 +329,10 @@
       $('road').innerHTML = (r ? (r.name || (r.c === 8 ? '골목길' : '이름 없는 길')) : '길 밖') + `<small>km/h${r && !r.real ? ' · 제한속도 추정' : ''}</small>`;
       if (dest && route) {
         const pr = W.progress(route, car.x, car.z), t = W.nextTurn(route, pr.done);
-        $('goalsub').textContent = `남은 거리 ${km(Math.max(0, pr.left))}`;
+        $('goalsub').textContent = ride && Math.hypot(car.x - dest.gate.x, car.z - dest.gate.z) < 60 ? '🛑 목적지! 브레이크로 세워 주세요' : `남은 거리 ${km(Math.max(0, pr.left))}`;
         $('turn').textContent = t ? `${t.side > 0 ? '↱ 오른쪽' : '↰ 왼쪽'} ${km(Math.max(10, t.dist))}` : '⬆️ 파란 선 따라 직진';
       }
+      if (ride) rideHud();
       drawMini();
     }
     function view3d(dt) {
@@ -286,6 +373,6 @@
     sc.update(car.x, car.z, 99); view3d(1); drawMini(); renderer.render(scene, camera);
     $('load').remove(); modal('help', true); if (store('seen')) $('go').textContent = '계속 운전 🚗';
     requestAnimationFrame(loop);
-    if (/debug/.test(location.search)) window.__yj = { W, sc, renderer, get car() { return car; }, get dest() { return dest; }, get route() { return route; }, frame, held, run(sec) { for (let i = 0; i < sec * 30 && !paused; i++) step(1 / 30); sc.update(car.x, car.z, 99); view3d(1); hudT = 0; hud(W.roadAt(car.x, car.z, car.h, car.y), 1); renderer.render(scene, camera); } };
+    if (/debug/.test(location.search)) window.__yj = { W, sc, renderer, get car() { return car; }, get dest() { return dest; }, job, get ride() { return ride; }, openCalls, accept, get offers() { return offers; }, get route() { return route; }, frame, held, run(sec) { for (let i = 0; i < sec * 30 && !paused; i++) step(1 / 30); sc.update(car.x, car.z, 99); view3d(1); hudT = 0; hud(W.roadAt(car.x, car.z, car.h, car.y), 1); renderer.render(scene, camera); } };
   }, 60);
 })();

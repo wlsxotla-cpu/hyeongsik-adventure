@@ -389,6 +389,14 @@
       const off = s.r.one ? 0 : s.r.w * 0.25;
       return { x: h.x + Math.cos(dir) * off, z: h.z + Math.sin(dir) * off, y: this.heightAt(s, h.x, h.z), pitch: 0, h: wrap(dir), v: 0, steer: 0, gear: 1, hit: 0 };
     }
+    // 정한 길가에서 경로 방향을 보고 출발
+    spawnAt(q, rt) {
+      const g2 = q.gate, a = this.pointAt(Object.assign({}, rt, { i: 0 }), 14), s = g2.seg;
+      let h = Math.atan2(s.bx - s.ax, -(s.bz - s.az));
+      if (Math.sin(h) * (a[0] - g2.x) - Math.cos(h) * (a[1] - g2.z) < 0) h += Math.PI;
+      const off = s.r.one ? 0 : s.r.w * 0.25;
+      return { x: g2.x + Math.cos(h) * off, z: g2.z + Math.sin(h) * off, y: this.heightAt(s, g2.x, g2.z), pitch: 0, h: wrap(h), v: 0, steer: 0, gear: 1, hit: 0 };
+    }
     // 자동운전 입력 (sim.js 봇과 같은 방식)
     pilot(car, rt, done) {
       const look = 6 + Math.abs(car.v) * 0.7, a = this.pointAt(rt, done + look), far = this.pointAt(rt, done + look * 2.5);
@@ -402,7 +410,7 @@
       const target = clamp(inp.steer, -1, 1), rate = Math.abs(target) > Math.abs(car.steer) ? 2.6 : 6;
       car.steer += clamp(target - car.steer, -rate * dt, rate * dt);
       const av = Math.abs(car.v);
-      if (inp.gas) car.v += car.gear * (car.gear > 0 ? 4.6 * Math.max(0, 1 - av / 42) : 2) * inp.gas * dt;
+      if (inp.gas) car.v += car.gear * (car.gear > 0 ? 4.6 * (car.pow || 1) * Math.max(0, 1 - av / 42) : 2) * inp.gas * dt;
       if (inp.brake) { const d = 9.5 * inp.brake * dt; car.v = Math.abs(car.v) <= d ? 0 : car.v - Math.sign(car.v) * d; }
       const drag = (inp.gas ? 0.08 : 0.55) + 0.0006 * car.v * car.v;
       car.v = Math.abs(car.v) <= drag * dt ? (inp.gas ? car.v : 0) : car.v - Math.sign(car.v) * drag * dt;
