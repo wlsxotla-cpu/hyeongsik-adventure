@@ -76,7 +76,7 @@
         who: pick(PEOPLE, rnd), type, car: model, fare, len: rt.len, walk, night: night > 1,
         from: Object.assign(a, { id: 'pickup', emoji: '🙋', area: from.area, name: `${from.area} ${venue} 앞` }),
         to: Object.assign(b, { id: 'drop', emoji: '🏁', area: to.area, name: far ? to.name : `${to.area} ${b.road ? b.road + ' ' : ''}${pick(['아파트 앞', '빌라 앞', '편의점 앞', '정류장 앞'], rnd)}` }),
-        expect: Math.round(rt.len / T.pace + 30),
+        expect: Math.round(rt.len / T.pace + 30 + rt.len / 40), // 신호 대기 여유
       });
     }
     return offers;
@@ -105,6 +105,7 @@
       const lat = Math.abs(yaw) * v; this.lat = lat > 5.5 ? this.lat + dt : 0;
       if (this.lat > 0.35) { this.lose(Math.min(3, lat - 5.5) * 1.6 * dt); say('🗣 "몸이 막 쏠려요!"'); }
       if (!on && v > 4) { this.lose(1.8 * dt); say('🗣 "기사님, 길이 아닌데요?"'); }
+      if (car.ran) { this.lose(8); this.fine += 70000; out.push('🚦 신호위반! 과태료 70,000원'); }
       for (let i = 0; i < this.cams.length; i++) {
         const d = Math.hypot(this.cams[i][0] - car.x, this.cams[i][1] - car.z);
         if (this.items.includes('box') && d < 220 && d > 60 && !this.warned.has(i)) { this.warned.add(i); out.push('📹 앞에 과속카메라'); }

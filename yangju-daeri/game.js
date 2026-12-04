@@ -1,6 +1,6 @@
 // 화면·조작·지도·도착
 (function () {
-  const BUILD = 'e';
+  const BUILD = 'f';
   const $ = id => document.getElementById(id);
   if (!window.THREE) { $('load').textContent = '3D 부품을 못 받았어요. 인터넷 연결 확인 후 새로고침 해주세요.'; return; }
   const T = THREE, { World, wrap, clamp } = Engine;
@@ -10,7 +10,7 @@
     const W = new World(MAP, PLACES);
     const renderer = new T.WebGLRenderer({ canvas: $('gl'), antialias: true, logarithmicDepthBuffer: false, powerPreference: 'high-performance' });
     const scene = new T.Scene(), camera = new T.PerspectiveCamera(62, 2, 0.8, 9000);
-    const sc = new Art.Scenery(W, scene); let model = Art.carModel(); scene.add(model.group);
+    const sc = new Art.Scenery(W, scene), traffic = new Cars.Traffic(W), tv = new Art.TrafficView(scene, sc); let model = Art.carModel(); scene.add(model.group);
     const job = Object.assign(Call.newJob(), store('job') || {}); let ride = null, offers = null;
     function useCar(style) { scene.remove(model.group); model.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); model = Art.carModel(style); scene.add(model.group); model.beam.visible = time !== 'day'; }
     const visited = new Set(store('visited') || ['okj25']);
@@ -19,14 +19,26 @@
     let camH = car.h, offT = 0, lastBump = 0, odo = 0;
     const saved = store('pos'); if (saved && isFinite(saved.x) && !W.insideBuilding(saved.x, saved.z)) car = Object.assign(car, { x: saved.x, z: saved.z, y: saved.y || 0, h: saved.h });
 
-    // 길 안내 선
+    // 차를 옮긴 뒤에는 둘레의 다른 차를 새로 만든다
+    function refill() { traffic.clear(); traffic.max = time === 'night' ? 18 : time === 'dusk' ? 34 : 28; traffic.fill(car); }
+
+    // 길 안내 선은 달릴 차로 위에 그린다
+    function lanePath(rt) {
+      const P = rt.pts, dir = i => { const dx = P[i + 1][0] - P[i][0], dz = P[i + 1][1] - P[i][1], L = Math.hypot(dx, dz) || 1; return [dx / L, dz / L]; };
+      return P.map((q, i) => {
+        if (P.length < 2) return q;
+        const a = dir(Math.max(0, i - 1)), b = dir(Math.min(P.length - 2, i)), x = a[0] + b[0], z = a[1] + b[1], L = Math.hypot(x, z) || 1;
+        const o = ((rt.lane[Math.max(0, i - 1)] || 0) + (rt.lane[Math.min(P.length - 2, i)] || 0)) / 2;
+        return [q[0] - z / L * o, q[1] + x / L * o];
+      });
+    }
     let line = null;
     function drawRoute() {
       if (line) { scene.remove(line); line.geometry.dispose(); line = null; }
       if (!route) return;
-      const p = [], n = route.pts.length;
+      const p = [], n = route.pts.length, road = lanePath(route);
       for (let i = 0; i < n - 1; i++) {
-        const [ax, az] = route.pts[i], [bx, bz] = route.pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (!L) continue;
+        const [ax, az] = road[i], [bx, bz] = road[i + 1], L = Math.hypot(bx - ax, bz - az); if (!L) continue;
         const nx = -(bz - az) / L * 0.45, nz = (bx - ax) / L * 0.45, y = 0.12 + route.hs[i], v = 0.12 + route.hs[i + 1];
         p.push(ax - nx, y, az - nz, bx - nx, v, bz - nz, bx + nx, v, bz + nz, ax - nx, y, az - nz, bx + nx, v, bz + nz, ax + nx, y, az + nz);
       }
@@ -48,7 +60,7 @@
     function teleport(q) {
       if (ride) return;
       car = W.spawn(q.id); camH = car.h; dest = null; setDest(null);
-      sc.update(car.x, car.z, 99); visit(q); toast(`${q.emoji} ${q.name} 앞으로 이동했어요`);
+      refill(); sc.update(car.x, car.z, 99); visit(q); toast(`${q.emoji} ${q.name} 앞으로 이동했어요`);
     }
     function visit(q) { visited.add(q.id); store('visited', [...visited]); }
     function toRoad() {
@@ -105,7 +117,7 @@
     tap('bauto', () => setAuto(!auto));
     tap('bcam', () => { camMode = (camMode + 1) % 3; store('cam', camMode); toast(['뒤에서 보기', '운전석 보기', '높이서 보기'][camMode]); });
     const TIMES = { night: ['dusk', '🌙', '밤'], dusk: ['day', '🌆', '노을'], day: ['night', '☀️', '낮'] };
-    function setTime(t) { time = t; store('time', t); sc.theme(t); for (const [, gr] of sc.chunks) scene.remove(gr); sc.chunks.clear(); sc.update(car.x, car.z, 9); model.beam.visible = t !== 'day'; $('btime').querySelector('span').textContent = TIMES[t][1]; }
+    function setTime(t) { time = t; store('time', t); sc.theme(t); for (const [, gr] of sc.chunks) scene.remove(gr); sc.chunks.clear(); sc.update(car.x, car.z, 9); model.beam.visible = t !== 'day'; refill(); $('btime').querySelector('span').textContent = TIMES[t][1]; }
     tap('btime', () => { setTime(TIMES[time][0]); toast(TIMES[time][2]); });
     tap('bsnd', () => { $('bsnd').querySelector('span').textContent = Sound.toggle() ? '🔊' : '🔇'; });
     $('bsnd').querySelector('span').textContent = Sound.on ? '🔊' : '🔇';
@@ -275,7 +287,7 @@
       job.clock += o.walk; offers = null; saveJob(); setAuto(false);
       setTimeout(() => {
         useCar(o.car); car = Object.assign(W.spawnAt(o.from, rt), { pow: o.car.pow }); camH = car.h; camY = car.y; setGear(1);
-        ride = new Call.Ride(W, job, o); setDest(o.to); sc.update(car.x, car.z, 99); view3d(1);
+        ride = new Call.Ride(W, job, o); setDest(o.to); refill(); sc.update(car.x, car.z, 99); view3d(1);
         $('ride').classList.add('on'); modal('moving', false); hudT = 0; toast(`${o.who}: “${ride.T.say}”`, 4200);
       }, 1300);
     }
@@ -306,10 +318,12 @@
       let inp = { steer: held.right - held.left, gas: held.gas, brake: held.brake, assist };
       if (auto && route) { inp = W.pilot(car, route, pr.done); if (ride && Math.hypot(car.x - dest.gate.x, car.z - dest.gate.z) < 28) { inp.gas = 0; inp.brake = 1; } }
       const ox = car.x, oz = car.z;
+      traffic.update(car, dt);
       const road = W.step(car, inp, dt);
       if (!isFinite(car.x)) { car = W.spawn('okj25'); }
       const moved = Math.hypot(car.x - ox, car.z - oz); trip.d += moved; odo += moved; if (dest) trip.t += dt;
       lastBump -= dt; if (car.hit > 3 && lastBump <= 0) { lastBump = 1.2; trip.bump++; Sound.bump(); if (!ride) toast(auto ? '앗, 부딪혔어요' : '💥 앗! 막히면 D/R 버튼으로 후진'); }
+      if (car.ran && !ride) toast('🚦 방금 빨간불이었어요');
       if (ride) { job.clock += Call.RATE * dt; for (const line of ride.tick(car, inp, road, dt)) toast(line); }
       if (dest && route) {
         offT = pr.off > 45 ? offT + dt : 0;
@@ -333,13 +347,21 @@
         $('turn').textContent = t ? `${t.side > 0 ? '↱ 오른쪽' : '↰ 왼쪽'} ${km(Math.max(10, t.dist))}` : '⬆️ 파란 선 따라 직진';
       }
       if (ride) rideHud();
+      const st = W.stopAhead(car.x, car.z, car.h, car.y, 90), sig = $('sig');
+      if (st) { sig.style.display = 'flex'; sig.dataset.s = W.light(st.p); sig.lastChild.textContent = st.d < 4 ? '정지선' : Math.round(st.d / 5) * 5 + 'm'; } else sig.style.display = 'none';
+      wheelHud();
       drawMini();
+    }
+    function wheelHud() {
+      const on = camMode === 1; $('cockpit').style.display = on ? 'block' : 'none';
+      if (on) $('swheel').style.transform = `rotate(${(car.steer * 120).toFixed(0)}deg)`;
     }
     function view3d(dt) {
       camH = wrap(camH + wrap(car.h - camH) * Math.min(1, dt * 4));
       model.group.position.set(car.x, car.y, car.z); model.group.rotation.set(car.pitch, -car.h, 0, 'YXZ');
       camY += (car.y - camY) * Math.min(1, dt * 6);
       model.group.visible = camMode !== 1;
+      tv.sync(traffic.cars, time !== 'day'); $('cockpit').style.display = camMode === 1 ? 'block' : 'none';
       if (camMode === 1) {
         const f = [Math.sin(car.h), -Math.cos(car.h)];
         camera.position.set(car.x + f[0] * 0.5 + Math.cos(car.h) * -0.35, car.y + 1.5, car.z + f[1] * 0.5 + Math.sin(car.h) * -0.35);
@@ -361,7 +383,7 @@
       saveT += dt; if (saveT > 3) { saveT = 0; store('pos', { x: Math.round(car.x), z: Math.round(car.z), y: Math.round(car.y * 10) / 10, h: car.h }); }
       hud(road, dt);
       if ($('maproom').classList.contains('on')) return;
-      sc.update(car.x, car.z, 1); view3d(dt); renderer.render(scene, camera);
+      sc.update(car.x, car.z, 1); wheelHud(); view3d(dt); renderer.render(scene, camera);
     }
     function loop(now) {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -369,10 +391,11 @@
       requestAnimationFrame(loop);
     }
     layout(); setTime(time);
+    for (let i = 0; i < 60; i++) { W.time += 0.2; traffic.update(car, 0.2); }
     const d0 = store('dest'); if (d0) setDest(W.places.find(p => p.id === d0));
     sc.update(car.x, car.z, 99); view3d(1); drawMini(); renderer.render(scene, camera);
     $('load').remove(); modal('help', true); if (store('seen')) $('go').textContent = '계속 운전 🚗';
     requestAnimationFrame(loop);
-    if (/debug/.test(location.search)) window.__yj = { W, sc, renderer, get car() { return car; }, get dest() { return dest; }, job, get ride() { return ride; }, openCalls, accept, get offers() { return offers; }, get route() { return route; }, frame, held, run(sec) { for (let i = 0; i < sec * 30 && !paused; i++) step(1 / 30); sc.update(car.x, car.z, 99); view3d(1); hudT = 0; hud(W.roadAt(car.x, car.z, car.h, car.y), 1); renderer.render(scene, camera); } };
+    if (/debug/.test(location.search)) window.__yj = { W, sc, traffic, renderer, get car() { return car; }, get dest() { return dest; }, job, get ride() { return ride; }, openCalls, accept, get offers() { return offers; }, get route() { return route; }, frame, held, run(sec) { for (let i = 0; i < sec * 30 && !paused; i++) step(1 / 30); sc.update(car.x, car.z, 99); view3d(1); hudT = 0; hud(W.roadAt(car.x, car.z, car.h, car.y), 1); renderer.render(scene, camera); } };
   }, 60);
 })();
