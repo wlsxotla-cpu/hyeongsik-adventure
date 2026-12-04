@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="양주대리">
 <meta name="theme-color" content="#101a30">
 <script>
-(function(){var B='g';if(location.protocol==='file:')return;fetch('version.txt?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():B}).then(function(v){v=v.trim();if(v&&v!==B&&sessionStorage.getItem('yjd.reload')!==v){sessionStorage.setItem('yjd.reload',v);location.replace(location.pathname+'?r='+v)}}).catch(function(){})})();
+(function(){var B='h';if(location.protocol==='file:')return;fetch('version.txt?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():B}).then(function(v){v=v.trim();if(v&&v!==B&&sessionStorage.getItem('yjd.reload')!==v){sessionStorage.setItem('yjd.reload',v);location.replace(location.pathname+'?r='+v)}}).catch(function(){})})();
 </script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
@@ -77,7 +77,7 @@ button{font:inherit;color:inherit;border:0;background:rgba(14,24,44,.72);border-
 .shop button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:5px 10px;background:#1b2b49;font-size:12px;line-height:1.4;touch-action:pan-x pan-y}.shop button.have{background:#254b3c}.shop button:disabled{opacity:.55}
 .row{display:flex;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.1);padding:2px 0}.row.total{font-size:17px;font-weight:800;color:#ffd77a;border:0}
 #sbody{min-width:260px}
-#wheel{position:absolute;left:calc(14px + var(--sl));bottom:calc(8px + var(--sb));width:144px;height:144px;border-radius:50%;opacity:.88;touch-action:none}
+#wheel{position:absolute;left:calc(32px + var(--sl));bottom:calc(8px + var(--sb));width:144px;height:144px;border-radius:50%;opacity:.88;touch-action:none}
 #wheel svg{display:block;width:100%;height:100%;pointer-events:none}#wheelrim{transform-origin:50% 50%}
 #wheel .rim{stroke:#46557a}#wheel.down .rim{stroke:#2f5c9e}#wheel.warn .rim{stroke:#b5762a}
 #sig{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(66px + var(--sb));display:none;align-items:center;gap:7px;padding:4px 10px;font-size:13px;font-weight:700;pointer-events:none;border-radius:20px;background:rgba(14,24,44,.8)}
@@ -141,7 +141,7 @@ button{font:inherit;color:inherit;border:0;background:rgba(14,24,44,.72);border-
       <h1>🌙 양주 밤길 대리 <small style="font-size:12px;color:#9fb2d0">3단계 · 신호와 차량</small></h1>
       <p>실제 양주시 도로에서 밤 9시~새벽 5시 대리기사로 일해요. 📱 <b>콜</b>을 골라 손님 차를 목적지까지 몰고, <b>브레이크로 세우면</b> 정산돼요.</p>
       <p>급브레이크·급커브·과속·부딪힘은 <b>승차감</b>이 깎이고, <b>신호위반</b>은 과태료까지 나와요. 승차감이 별점과 팁이 되고, 번 돈으로 장비를 사요.</p>
-      <p>⬆️ <b>가속</b>을 누르고, 왼쪽 아래 <b>핸들</b>을 잡고 좌우로 밀어 방향(민 만큼 꺾여요. 아래 '조작'에서 ◀▶ 버튼으로 바꿀 수 있어요). 손을 놓으면 <b>운전 도우미</b>가 차선을 따라가요. 갈림길은 직접 꺾어요.</p>
+      <p>⬆️ <b>가속</b>을 누르고, 왼쪽 아래 <b>핸들</b>을 잡고 좌우로 밀어 방향(민 만큼 꺾여요. 아래 '조작'에서 ◀▶ 버튼으로 바꿀 수 있어요). 손을 놓으면 <b>운전 도우미</b>가 차선을 따라가요. <b>교차로</b>에서는 파란 선이 꺾이는 쪽으로 핸들을 밀고만 있으면 속도를 줄여 알아서 돌아요(회전 도우미).</p>
       <p>🟦 파란 선 = 가는 길. 콜이 없을 땐 🗺 <b>지도</b>로 랜드마크 구경. 힘들면 🤖 <b>자동</b>(콜 중엔 팁 없음, 별 3개까지).</p>
       <p>후진은 멈춘 뒤 <b>D/R</b> 버튼. 랜드마크에 도착하면 📍 도장이 모여요.</p>
       <p style="font-size:12px;color:#9fb2d0">도로·봉우리는 지도 자료, 건물 자리와 층수는 건축물대장 자료 기준(빈 곳은 추정). 옥정25단지의 동 위치·층수는 LH 공고의 단지배치도를 보고 옮겼어요. 건물 겉모습, 단지 마당, 주변 새 단지의 동 위치, 몇몇 장소 위치는 추정이에요. 도로 폭은 지도에 차로 수가 있으면 그대로, 없으면 도로 이름·등급과 건물 간격으로 정한 추정이에요. 신호등 자리와 신호 시간, 다른 차, 방향 표지판은 게임이 만든 것이에요. 손님·가게 이름과 요금은 지어낸 게임 값이에요. <span id="build"></span><br>지도 © OpenStreetMap 기여자 (ODbL) · 건물: 국토교통부 GIS건물통합정보(브이월드, CC BY)</p>
@@ -153,14 +153,14 @@ button{font:inherit;color:inherit;border:0;background:rgba(14,24,44,.72);border-
   <div id="load">🗺 양주 지도를 펼치는 중…</div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script src="map.js?v=g"></script>
-<script src="places.js?v=g"></script>
-<script src="okj.js?v=g"></script>
-<script src="engine.js?v=g"></script>
-<script src="art.js?v=g"></script>
-<script src="audio.js?v=g"></script>
-<script src="call.js?v=g"></script>
-<script src="traffic.js?v=g"></script>
-<script src="game.js?v=g"></script>
+<script src="map.js?v=h"></script>
+<script src="places.js?v=h"></script>
+<script src="okj.js?v=h"></script>
+<script src="engine.js?v=h"></script>
+<script src="art.js?v=h"></script>
+<script src="audio.js?v=h"></script>
+<script src="call.js?v=h"></script>
+<script src="traffic.js?v=h"></script>
+<script src="game.js?v=h"></script>
 </body>
 </html>

@@ -545,6 +545,18 @@
       }
       return null;
     }
+    // 회전 도우미: 파란 선이 꺾이는 곳에서 그쪽으로 핸들을 밀면, 속도를 낮추고 선을 따라 돌려 준다
+    turnAid(car, rt, done, inp, dt) {
+      if (car.gear < 0 || car.v < 0.3) return 0;
+      const at = d => { d = clamp(d, 0, rt.len); let j = Math.max(0, rt.i - 12); while (j < rt.pts.length - 2 && rt.cum[j + 1] < d) j++; const a = rt.pts[j], b = rt.pts[j + 1] || a, t = clamp((d - rt.cum[j]) / (rt.cum[j + 1] - rt.cum[j] || 1), 0, 1); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+      const head = (d0, d1) => { const a = at(d0), b = at(d1); return Math.atan2(b[0] - a[0], -(b[1] - a[1])); };
+      const bend = wrap(head(done + 20, done + 26) - head(done - 12, done - 6));
+      if (Math.abs(bend) < 0.6) return 0;
+      const side = Math.sign(bend); if (inp.steer * side < 0.15) return 0;
+      inp.steer = this.pilot(car, rt, done).steer;
+      if (car.v > 5) car.v = Math.max(5, car.v - 6 * dt);
+      return side;
+    }
     spawn(placeId) {
       const q = this.places.find(p => p.id === placeId), h = q.gate;
       const s = h.seg; let dir = Math.atan2(s.bx - s.ax, -(s.bz - s.az)); if (s.r.one === -1) dir += Math.PI;

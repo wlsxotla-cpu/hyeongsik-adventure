@@ -1,6 +1,6 @@
 // 화면·조작·지도·도착
 (function () {
-  const BUILD = 'g';
+  const BUILD = 'h';
   const $ = id => document.getElementById(id);
   if (!window.THREE) { $('load').textContent = '3D 부품을 못 받았어요. 인터넷 연결 확인 후 새로고침 해주세요.'; return; }
   const T = THREE, { World, wrap, clamp } = Engine;
@@ -102,7 +102,7 @@
     const pointers = new Map();
     // 핸들: 잡고 좌우로 민 만큼 꺾인다. 놓으면 가운데로
     let ctrl = store('ctrl') === 'btn' ? 'btn' : 'wheel';
-    const TRAVEL = 100, wheel = { id: null, from: 0, x: 0, v: 0 };
+    const TRAVEL = 64, wheel = { id: null, from: 0, x: 0, v: 0 };
     // 세로로 들면 화면을 90도 돌려 쓰므로 가로 방향이 화면의 세로축이다
     const across = e => innerHeight > innerWidth ? e.clientY : e.clientX;
     function dropWheel() { wheel.id = null; wheel.x = wheel.v = 0; $('wheel').classList.remove('down'); }
@@ -111,7 +111,7 @@
       if (e.pointerId !== wheel.id) return;
       let t = (across(e) - wheel.from) / TRAVEL;
       if (Math.abs(t) > 1) { wheel.from = across(e) - Math.sign(t) * TRAVEL; t = Math.sign(t); } // 끝까지 민 뒤에도 되돌리면 바로 풀린다
-      wheel.x = t; wheel.v = Math.abs(t) < 0.04 ? 0 : Math.sign(t) * Math.pow(Math.abs(t), 1.6);
+      wheel.x = t; wheel.v = Math.abs(t) < 0.04 ? 0 : Math.sign(t) * Math.pow(Math.abs(t), 1.25);
     });
     for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if (e.pointerId === wheel.id) dropWheel(); });
     addEventListener('blur', dropWheel);
@@ -334,11 +334,13 @@
 
     // ───── 루프 ─────
     const camPos = new T.Vector3(); let camY = 0, hudT = 0;
+    let aiding = 0;
     function step(dt) {
       const pr = route ? W.progress(route, car.x, car.z) : null;
       const keys = held.right - held.left, analog = ctrl === 'wheel' && !keys;
       let inp = { steer: analog ? wheel.v : keys, analog, gas: held.gas, brake: held.brake, assist };
       if (auto && route) { inp = W.pilot(car, route, pr.done); if (ride && Math.hypot(car.x - dest.gate.x, car.z - dest.gate.z) < 28) { inp.gas = 0; inp.brake = 1; } }
+      aiding = assist && !auto && route && pr ? W.turnAid(car, route, pr.done, inp, dt) : 0;
       const ox = car.x, oz = car.z;
       traffic.update(car, dt);
       const road = W.step(car, inp, dt);
@@ -366,7 +368,7 @@
       if (dest && route) {
         const pr = W.progress(route, car.x, car.z), t = W.nextTurn(route, pr.done);
         $('goalsub').textContent = ride && Math.hypot(car.x - dest.gate.x, car.z - dest.gate.z) < 60 ? '🛑 목적지! 브레이크로 세워 주세요' : `남은 거리 ${km(Math.max(0, pr.left))}`;
-        $('turn').textContent = t ? `${t.side > 0 ? '↱ 오른쪽' : '↰ 왼쪽'} ${km(Math.max(10, t.dist))}` : '⬆️ 파란 선 따라 직진';
+        $('turn').textContent = aiding ? `${aiding > 0 ? '↱' : '↰'} 회전 도우미가 도는 중` : t ? `${t.side > 0 ? '↱ 오른쪽' : '↰ 왼쪽'} ${km(Math.max(10, t.dist))}${assist && !auto && t.dist < 45 ? ' · 그쪽으로 밀면 돌아요' : ''}` : '⬆️ 파란 선 따라 직진';
       }
       if (ride) rideHud();
       const st = W.stopAhead(car.x, car.z, car.h, car.y, 90), sig = $('sig');
