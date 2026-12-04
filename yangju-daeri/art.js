@@ -276,7 +276,7 @@
       let area = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += p[2 * i] * p[2 * j + 1] - p[2 * j] * p[2 * i + 1]; }
       const ccw = area > 0; area = Math.abs(area / 2);
       let kind = b.kind;
-      let h = b.levels ? b.levels * 3 : kind === 1 ? 42 + Math.floor(r * 8) * 3 : kind === 5 ? 6 + Math.floor(r * 2) * 3 : kind === 2 ? 6 + r * 3 : kind === 3 ? 9 + Math.floor(r * 4) * 3 : kind === 4 ? 12 : kind === 6 ? 3 : area < 150 ? 3.5 + r * 3.5 : area < 600 ? 6 + Math.floor(r * 3) * 3 : 7 + r * 3;
+      let h = b.hgt ? b.hgt : b.levels ? b.levels * 3 : kind === 1 ? 42 + Math.floor(r * 8) * 3 : kind === 5 ? 6 + Math.floor(r * 2) * 3 : kind === 2 ? 6 + r * 3 : kind === 3 ? 9 + Math.floor(r * 4) * 3 : kind === 4 ? 12 : kind === 6 ? 3 : area < 150 ? 3.5 + r * 3.5 : area < 600 ? 6 + Math.floor(r * 3) * 3 : 7 + r * 3;
       if (!kind && area > 700) kind = 2;
       const tex = kind === 1 ? 1 : kind === 2 || kind === 6 ? 2 : kind === 3 ? 3 : 0;
       const pal = kind === 1 ? ['#e6e0d3', '#d8dde2', '#e3d5c6', '#d4d9cf'] : kind === 2 ? ['#aab6c2', '#c3bcae', '#9fb0a6', '#b9a79d'] : kind === 6 ? ['#dfe8e4'] : ['#c9b29b', '#b7867a', '#d8cfc0', '#a9b3bb', '#cdbd8f', '#9d8f86'];

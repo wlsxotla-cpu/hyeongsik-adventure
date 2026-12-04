@@ -1,6 +1,6 @@
 // 화면·조작·지도·도착
 (function () {
-  const BUILD = 'a';
+  const BUILD = 'b';
   const $ = id => document.getElementById(id);
   if (!window.THREE) { $('load').textContent = '3D 부품을 못 받았어요. 인터넷 연결 확인 후 새로고침 해주세요.'; return; }
   const T = THREE, { World, wrap, clamp } = Engine;

@@ -73,20 +73,24 @@
         const [x, z] = this.proj(q.lat, q.lon);
         const o = Object.assign({}, q, { x, z });
         o.gate = this.mainSeg(x, z);
-        if (q.id === 'okj25') o.spots = this.freeSpots(x, z, 9, 15, 34, 260);
+        if (q.fixed) o.spots = [[x, z]];
+        else if (q.id === 'okj25') o.spots = this.freeSpots(x, z, 9, 15, 34, 260);
         else if (!['cheonbo', 'bulgok', 'gamak'].includes(q.id)) o.spots = this.freeSpots(x, z, 1, 22, 1, 320);
         else o.spots = [[x, z]];
         return o;
       });
       // 건물: 랜드마크 자리와 겹치면 뺀다
-      this.buildings = []; this.bgrid = new Grid(50);
+      this.buildings = []; this.bgrid = new Grid(50); this.blocked = 0;
       for (const b of map.bld) {
-        const [kind, levels, p] = b;
+        const [kind, levels, hgt] = b, p = [];
+        for (let i = 3, px = 0, pz = 0; i < b.length; i += 2) { px += b[i]; pz += b[i + 1]; p.push(px / 2, pz / 2); }
         let cx = 0, cz = 0, n = p.length / 2;
         for (let i = 0; i < p.length; i += 2) { cx += p[i]; cz += p[i + 1]; }
         cx /= n; cz /= n;
-        if (this.places.some(q => q.spots.some(s => Math.hypot(s[0] - cx, s[1] - cz) < 24))) continue;
-        const o = { kind, levels, p, cx, cz };
+        if (this.places.some(q => q.spots.some(s => Math.hypot(s[0] - cx, s[1] - cz) < (q.fixed ? 45 : 24)))) continue;
+        // 두 자료의 오차로 길 한가운데에 걸친 건물은 뺀다
+        if (this.onRoad(p)) { this.blocked++; continue; }
+        const o = { kind, levels, hgt, p, cx, cz };
         this.buildings.push(o);
         for (let i = 0; i < p.length; i += 2) {
           const j = (i + 2) % p.length, e = { ax: p[i], az: p[i + 1], bx: p[j], bz: p[j + 1], b: o };
@@ -103,18 +107,19 @@
         }
       }
     }
-    // 옥정신도시는 지도 자료에 건물이 많이 비어 있다 → 큰길 옆 빈 땅에 아파트를 추정 배치
+    // 새로 지은 옥정신도시 일부는 두 자료 모두 비어 있다 → 반경 110m 에 실제 건물이 없는 곳만 아파트를 추정 배치
     fillNewTown() {
       const [x0, z1] = this.proj(37.808, 127.072), [x1, z0] = this.proj(37.838, 127.101);
       const green = this.map.areas.filter(a => a[0] <= 3);
       const inArea = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; };
       const made = [];
+      const real = this.buildings.filter(b => b.cx > x0 - 120 && b.cx < x1 + 120 && b.cz > z0 - 120 && b.cz < z1 + 120);
       for (let x = x0; x < x1; x += 48) for (let z = z0; z < z1; z += 40) {
         if (rand(x, z, 21) < 0.45) continue;
         const road = this.nearest(x, z, 75, s => s.r.c !== 8);
         if (!road || road.d - road.seg.r.w / 2 < 22) continue;
         const any = this.nearest(x, z, 30); if (any && any.d - any.seg.r.w / 2 < 16) continue;
-        if (this.buildings.some(b => Math.abs(b.cx - x) < 38 && Math.abs(b.cz - z) < 32 && !b.guess)) continue;
+        if (real.some(b => Math.hypot(b.cx - x, b.cz - z) < 110)) continue;
         if (this.places.some(q => q.spots.some(s => Math.hypot(s[0] - x, s[1] - z) < 40))) continue;
         if (green.some(a => inArea(a[1], x, z))) continue;
         const w = 13, d = 5.5, o = { kind: 1, levels: 15 + Math.floor(rand(x, z, 22) * 11), p: [x - w, z - d, x + w, z - d, x + w, z + d, x - w, z + d], cx: x, cz: z, guess: true };
@@ -122,6 +127,20 @@
         for (let i = 0; i < 8; i += 2) { const j = (i + 2) % 8, e = { ax: o.p[i], az: o.p[i + 1], bx: o.p[j], bz: o.p[j + 1], b: o }; this.bgrid.add(e.ax, e.az, e.bx, e.bz, e); }
       }
       return made.length;
+    }
+    onRoad(p) {
+      const side = (ax, az, bx, bz, x, z) => (bx - ax) * (z - az) - (bz - az) * (x - ax);
+      for (let i = 0; i < p.length; i += 2) {
+        const j = (i + 2) % p.length, ax = p[i], az = p[i + 1], bx = p[j], bz = p[j + 1];
+        for (const s of this.grid.near((ax + bx) / 2, (az + bz) / 2, Math.hypot(bx - ax, bz - az) / 2 + 2)) {
+          if (s.r.flag & 2) continue;
+          if (side(ax, az, bx, bz, s.ax, s.az) * side(ax, az, bx, bz, s.bx, s.bz) < 0 && side(s.ax, s.az, s.bx, s.bz, ax, az) * side(s.ax, s.az, s.bx, s.bz, bx, bz) < 0) return true;
+          if (s.r.c === 8) continue; // 마당 안 진입로는 가로지를 때만
+          const reach = s.r.w / 2 - 0.8;
+          if (segDist(ax, az, s.ax, s.az, s.bx, s.bz).d < reach || segDist((ax + bx) / 2, (az + bz) / 2, s.ax, s.az, s.bx, s.bz).d < reach) return true;
+        }
+      }
+      return false;
     }
     // 도로에서 clear 이상 떨어진 빈 자리를 가까운 순서로
     freeSpots(x, z, count, clear, gap, maxR) {
@@ -267,7 +286,7 @@
       car.x += Math.sin(car.h) * car.v * dt; car.z -= Math.cos(car.h) * car.v * dt;
       car.hit = 0;
       const now = this.roadAt(car.x, car.z, car.h);
-      if (!now || now.d > now.seg.r.w / 2) this.collide(car);
+      if (!now || now.d > now.seg.r.w / 2 + 2.4) this.collide(car);
       return now;
     }
     collide(car) {

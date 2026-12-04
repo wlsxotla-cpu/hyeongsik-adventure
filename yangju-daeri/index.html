@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="양주대리">
 <meta name="theme-color" content="#101a30">
 <script>
-(function(){var B='a';if(location.protocol==='file:')return;fetch('version.txt?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():B}).then(function(v){v=v.trim();if(v&&v!==B&&sessionStorage.getItem('yjd.reload')!==v){sessionStorage.setItem('yjd.reload',v);location.replace(location.pathname+'?r='+v)}}).catch(function(){})})();
+(function(){var B='b';if(location.protocol==='file:')return;fetch('version.txt?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():B}).then(function(v){v=v.trim();if(v&&v!==B&&sessionStorage.getItem('yjd.reload')!==v){sessionStorage.setItem('yjd.reload',v);location.replace(location.pathname+'?r='+v)}}).catch(function(){})})();
 </script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
@@ -105,7 +105,7 @@ button{font:inherit;color:inherit;border:0;background:rgba(14,24,44,.72);border-
       <p>⬆️ <b>가속</b>을 누르고 ◀▶ 로 방향. 손을 놓으면 <b>운전 도우미</b>가 차선을 따라가요. 갈림길은 직접 꺾어요.</p>
       <p>🟦 파란 선 = 가는 길. 🗺 <b>지도</b>에서 랜드마크 23곳 고르기, 먼 곳은 <b>바로 이동</b>. 힘들면 🤖 <b>자동</b>.</p>
       <p>후진은 멈춘 뒤 <b>D/R</b> 버튼. 랜드마크에 도착하면 📍 도장이 모여요.</p>
-      <p style="font-size:12px;color:#9fb2d0">도로 모양·거리·건물 자리·봉우리 위치는 지도 자료 기준. 건물 모양과 높이, 25단지 동 배치, 옥정신도시의 일부 아파트, 몇몇 장소 위치는 추정이에요. 신호·다른 차는 아직 없어요. <span id="build"></span><br>지도 © OpenStreetMap 기여자 (ODbL)</p>
+      <p style="font-size:12px;color:#9fb2d0">도로·봉우리는 지도 자료, 건물 자리와 층수는 건축물대장 자료 기준(빈 곳은 추정). 건물 겉모습, 25단지 동 배치, 몇몇 장소 위치는 추정이에요. 신호·다른 차는 아직 없어요. <span id="build"></span><br>지도 © OpenStreetMap 기여자 (ODbL) · 건물: 국토교통부 GIS건물통합정보(브이월드, CC BY)</p>
       <div class="btns"><button class="main" id="go">운전 시작 🚗</button><button id="assist">운전 도우미: 켬</button><button id="reset">↩ 길 위로</button></div>
     </div>
   </div>
@@ -114,11 +114,11 @@ button{font:inherit;color:inherit;border:0;background:rgba(14,24,44,.72);border-
   <div id="load">🗺 양주 지도를 펼치는 중…</div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script src="map.js?v=a"></script>
-<script src="places.js?v=a"></script>
-<script src="engine.js?v=a"></script>
-<script src="art.js?v=a"></script>
-<script src="audio.js?v=a"></script>
-<script src="game.js?v=a"></script>
+<script src="map.js?v=b"></script>
+<script src="places.js?v=b"></script>
+<script src="engine.js?v=b"></script>
+<script src="art.js?v=b"></script>
+<script src="audio.js?v=b"></script>
+<script src="game.js?v=b"></script>
 </body>
 </html>

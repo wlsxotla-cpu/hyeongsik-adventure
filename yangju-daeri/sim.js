@@ -4,7 +4,7 @@ const t0 = Date.now();
 const W = new World(require('./map.js'), require('./places.js'));
 console.log('load', Date.now() - t0, 'ms', 'nodes', W.nodes.length, 'main', (W.mainCount / W.nodes.length * 100).toFixed(1) + '%', 'buildings', W.buildings.length);
 const start = W.places.find(p => p.id === 'okj25');
-console.log('25단지 towers', start.spots.length, '옥정 추정 아파트', W.guessed);
+console.log('25단지 towers', start.spots.length, '추정 아파트', W.guessed, '길에 걸쳐 뺀 건물', W.blocked);
 
 function drive(from, to) {
   const car = W.spawn(from.id), goal = to.gate;
