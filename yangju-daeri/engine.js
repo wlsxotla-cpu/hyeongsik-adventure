@@ -574,7 +574,7 @@
     }
     step(car, inp, dt) {
       this.time += dt; const px0 = car.x, pz0 = car.z; car.ran = false;
-      const target = clamp(inp.steer, -1, 1), rate = Math.abs(target) > Math.abs(car.steer) ? 2.6 : 6;
+      const target = clamp(inp.steer, -1, 1), rate = inp.analog ? 7 : Math.abs(target) > Math.abs(car.steer) ? 2.6 : 6; // 핸들은 손을 바로 따라간다
       car.steer += clamp(target - car.steer, -rate * dt, rate * dt);
       const av = Math.abs(car.v);
       if (inp.gas) car.v += car.gear * (car.gear > 0 ? 4.6 * (car.pow || 1) * Math.max(0, 1 - av / 42) : 2) * inp.gas * dt;

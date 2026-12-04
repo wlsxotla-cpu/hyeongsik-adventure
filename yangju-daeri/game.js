@@ -1,6 +1,6 @@
 // 화면·조작·지도·도착
 (function () {
-  const BUILD = 'f';
+  const BUILD = 'g';
   const $ = id => document.getElementById(id);
   if (!window.THREE) { $('load').textContent = '3D 부품을 못 받았어요. 인터넷 연결 확인 후 새로고침 해주세요.'; return; }
   const T = THREE, { World, wrap, clamp } = Engine;
@@ -100,6 +100,26 @@
     // ───── 조작 ─────
     const held = { left: 0, right: 0, gas: 0, brake: 0 };
     const pointers = new Map();
+    // 핸들: 잡고 좌우로 민 만큼 꺾인다. 놓으면 가운데로
+    let ctrl = store('ctrl') === 'btn' ? 'btn' : 'wheel';
+    const TRAVEL = 100, wheel = { id: null, from: 0, x: 0, v: 0 };
+    // 세로로 들면 화면을 90도 돌려 쓰므로 가로 방향이 화면의 세로축이다
+    const across = e => innerHeight > innerWidth ? e.clientY : e.clientX;
+    function dropWheel() { wheel.id = null; wheel.x = wheel.v = 0; $('wheel').classList.remove('down'); }
+    $('wheel').addEventListener('pointerdown', e => { e.preventDefault(); Sound.start(); wheel.id = e.pointerId; wheel.from = across(e); wheel.x = wheel.v = 0; $('wheel').classList.add('down'); if (auto) setAuto(false); });
+    addEventListener('pointermove', e => {
+      if (e.pointerId !== wheel.id) return;
+      let t = (across(e) - wheel.from) / TRAVEL;
+      if (Math.abs(t) > 1) { wheel.from = across(e) - Math.sign(t) * TRAVEL; t = Math.sign(t); } // 끝까지 민 뒤에도 되돌리면 바로 풀린다
+      wheel.x = t; wheel.v = Math.abs(t) < 0.04 ? 0 : Math.sign(t) * Math.pow(Math.abs(t), 1.6);
+    });
+    for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if (e.pointerId === wheel.id) dropWheel(); });
+    addEventListener('blur', dropWheel);
+    function setCtrl(c) {
+      ctrl = c; store('ctrl', c); dropWheel();
+      $('wheel').style.display = c === 'wheel' ? 'block' : 'none'; $('steer').style.display = c === 'wheel' ? 'none' : 'flex';
+      $('ctrl').textContent = '조작: ' + (c === 'wheel' ? '핸들' : '◀▶ 버튼');
+    }
     function recompute() { for (const k in held) { held[k] = [...pointers.values()].includes(k) ? 1 : 0; $(k).classList.toggle('down', !!held[k]); } }
     const keyAt = e => { const el = document.elementFromPoint(e.clientX, e.clientY); const b = el && el.closest('button'); return b && b.id in held ? b.id : null; };
     for (const id in held) $(id).addEventListener('pointerdown', e => { e.preventDefault(); Sound.start(); try { e.target.releasePointerCapture(e.pointerId); } catch (_) { } pointers.set(e.pointerId, id); if (auto) setAuto(false); recompute(); });
@@ -121,12 +141,13 @@
     tap('btime', () => { setTime(TIMES[time][0]); toast(TIMES[time][2]); });
     tap('bsnd', () => { $('bsnd').querySelector('span').textContent = Sound.toggle() ? '🔊' : '🔇'; });
     $('bsnd').querySelector('span').textContent = Sound.on ? '🔊' : '🔇';
-    const modal = (id, on) => { $(id).classList.toggle('on', on); paused = !!document.querySelector('.modal.on'); if (on) { pointers.clear(); recompute(); } };
+    const modal = (id, on) => { $(id).classList.toggle('on', on); paused = !!document.querySelector('.modal.on'); if (on) { pointers.clear(); recompute(); dropWheel(); } };
     tap('bhelp', () => modal('help', true));
     tap('go', () => { modal('help', false); if (!store('seen2')) { store('seen', true); store('seen2', true); openCalls(); } });
     const assistText = () => $('assist').textContent = '운전 도우미: ' + (assist ? '켬' : '끔');
     tap('assist', () => { assist = !assist; store('assist', assist); assistText(); }); assistText();
     tap('reset', () => { toRoad(); modal('help', false); toast('가까운 길 위로 옮겼어요'); });
+    tap('ctrl', () => setCtrl(ctrl === 'wheel' ? 'btn' : 'wheel')); setCtrl(ctrl);
     $('build').textContent = ' · 빌드 ' + BUILD;
 
     // ───── 지도 ─────
@@ -315,7 +336,8 @@
     const camPos = new T.Vector3(); let camY = 0, hudT = 0;
     function step(dt) {
       const pr = route ? W.progress(route, car.x, car.z) : null;
-      let inp = { steer: held.right - held.left, gas: held.gas, brake: held.brake, assist };
+      const keys = held.right - held.left, analog = ctrl === 'wheel' && !keys;
+      let inp = { steer: analog ? wheel.v : keys, analog, gas: held.gas, brake: held.brake, assist };
       if (auto && route) { inp = W.pilot(car, route, pr.done); if (ride && Math.hypot(car.x - dest.gate.x, car.z - dest.gate.z) < 28) { inp.gas = 0; inp.brake = 1; } }
       const ox = car.x, oz = car.z;
       traffic.update(car, dt);
@@ -354,7 +376,10 @@
     }
     function wheelHud() {
       const on = camMode === 1; $('cockpit').style.display = on ? 'block' : 'none';
-      if (on) $('swheel').style.transform = `rotate(${(car.steer * 120).toFixed(0)}deg)`;
+      $('swheel').style.display = ctrl === 'wheel' ? 'none' : 'block'; // 조작 핸들이 있으면 그것 하나만
+      const turn = `rotate(${((wheel.id !== null ? wheel.x : car.steer) * 120).toFixed(0)}deg)`;
+      if (ctrl === 'wheel') { $('wheelrim').style.transform = turn; $('wheel').classList.toggle('warn', !!ride && ride.lat > 0); }
+      else if (on) $('swheel').style.transform = turn;
     }
     function view3d(dt) {
       camH = wrap(camH + wrap(car.h - camH) * Math.min(1, dt * 4));
@@ -396,6 +421,6 @@
     sc.update(car.x, car.z, 99); view3d(1); drawMini(); renderer.render(scene, camera);
     $('load').remove(); modal('help', true); if (store('seen')) $('go').textContent = '계속 운전 🚗';
     requestAnimationFrame(loop);
-    if (/debug/.test(location.search)) window.__yj = { W, sc, traffic, renderer, get car() { return car; }, get dest() { return dest; }, job, get ride() { return ride; }, openCalls, accept, get offers() { return offers; }, get route() { return route; }, frame, held, run(sec) { for (let i = 0; i < sec * 30 && !paused; i++) step(1 / 30); sc.update(car.x, car.z, 99); view3d(1); hudT = 0; hud(W.roadAt(car.x, car.z, car.h, car.y), 1); renderer.render(scene, camera); } };
+    if (/debug/.test(location.search)) window.__yj = { W, sc, traffic, wheel, renderer, get car() { return car; }, get dest() { return dest; }, job, get ride() { return ride; }, openCalls, accept, get offers() { return offers; }, get route() { return route; }, frame, held, run(sec) { for (let i = 0; i < sec * 30 && !paused; i++) step(1 / 30); sc.update(car.x, car.z, 99); view3d(1); hudT = 0; hud(W.roadAt(car.x, car.z, car.h, car.y), 1); renderer.render(scene, camera); } };
   }, 60);
 })();

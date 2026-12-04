@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="양주대리">
 <meta name="theme-color" content="#101a30">
 <script>
-(function(){var B='f';if(location.protocol==='file:')return;fetch('version.txt?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():B}).then(function(v){v=v.trim();if(v&&v!==B&&sessionStorage.getItem('yjd.reload')!==v){sessionStorage.setItem('yjd.reload',v);location.replace(location.pathname+'?r='+v)}}).catch(function(){})})();
+(function(){var B='g';if(location.protocol==='file:')return;fetch('version.txt?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():B}).then(function(v){v=v.trim();if(v&&v!==B&&sessionStorage.getItem('yjd.reload')!==v){sessionStorage.setItem('yjd.reload',v);location.replace(location.pathname+'?r='+v)}}).catch(function(){})})();
 </script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
@@ -77,6 +77,9 @@ button{font:inherit;color:inherit;border:0;background:rgba(14,24,44,.72);border-
 .shop button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:5px 10px;background:#1b2b49;font-size:12px;line-height:1.4;touch-action:pan-x pan-y}.shop button.have{background:#254b3c}.shop button:disabled{opacity:.55}
 .row{display:flex;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.1);padding:2px 0}.row.total{font-size:17px;font-weight:800;color:#ffd77a;border:0}
 #sbody{min-width:260px}
+#wheel{position:absolute;left:calc(14px + var(--sl));bottom:calc(8px + var(--sb));width:144px;height:144px;border-radius:50%;opacity:.88;touch-action:none}
+#wheel svg{display:block;width:100%;height:100%;pointer-events:none}#wheelrim{transform-origin:50% 50%}
+#wheel .rim{stroke:#46557a}#wheel.down .rim{stroke:#2f5c9e}#wheel.warn .rim{stroke:#b5762a}
 #sig{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(66px + var(--sb));display:none;align-items:center;gap:7px;padding:4px 10px;font-size:13px;font-weight:700;pointer-events:none;border-radius:20px;background:rgba(14,24,44,.8)}
 #sig i{width:15px;height:15px;border-radius:50%;background:#555}#sig[data-s=r] i{background:#ff4a3d}#sig[data-s=y] i{background:#ffc43d}#sig[data-s=g] i{background:#35e07a}
 #cockpit{position:absolute;left:0;right:0;bottom:0;height:46%;display:none;pointer-events:none}
@@ -106,6 +109,7 @@ button{font:inherit;color:inherit;border:0;background:rgba(14,24,44,.72);border-
   <div id="ride" class="panel"><div id="rwho"></div><div id="rbarbox">승차감 <i id="rbar"><b></b></i> <em id="rnum">100</em></div><div id="rinfo"></div></div>
   <canvas id="mini" width="236" height="236"></canvas>
   <div id="steer" class="pad"><button id="left"><span>◀</span>왼쪽</button><button id="right"><span>▶</span>오른쪽</button></div>
+  <div id="wheel" aria-label="핸들"><svg viewBox="0 0 200 200"><g id="wheelrim"><circle cx="100" cy="100" r="86" fill="rgba(14,24,44,.35)"/><circle class="rim" cx="100" cy="100" r="86" fill="none" stroke-width="24"/><g class="rim" fill="none" stroke-width="18"><path d="M18 104H182M100 104V186"/></g><circle cx="100" cy="100" r="98" fill="none" stroke="rgba(255,255,255,.3)" stroke-width="2.5"/><circle cx="100" cy="104" r="27" fill="#222b3f" stroke="rgba(255,255,255,.35)" stroke-width="2"/><rect x="94" y="3" width="12" height="22" rx="3" fill="#ffd77a"/></g><text x="100" y="63" fill="#cfdaee" font-size="21" text-anchor="middle">◀ 밀기 ▶</text></svg></div>
   <div id="pedal" class="pad"><button id="gear"><span>D</span>전진</button><button id="brake"><span>🛑</span>브레이크</button><button id="gas"><span>⬆️</span>가속</button></div>
   <div id="roadbox" class="panel"><div id="limit">50</div><div><div id="speed">0</div></div><div id="road">-<small>km/h</small></div></div>
   <div id="sig"><i></i><span></span></div>
@@ -137,11 +141,11 @@ button{font:inherit;color:inherit;border:0;background:rgba(14,24,44,.72);border-
       <h1>🌙 양주 밤길 대리 <small style="font-size:12px;color:#9fb2d0">3단계 · 신호와 차량</small></h1>
       <p>실제 양주시 도로에서 밤 9시~새벽 5시 대리기사로 일해요. 📱 <b>콜</b>을 골라 손님 차를 목적지까지 몰고, <b>브레이크로 세우면</b> 정산돼요.</p>
       <p>급브레이크·급커브·과속·부딪힘은 <b>승차감</b>이 깎이고, <b>신호위반</b>은 과태료까지 나와요. 승차감이 별점과 팁이 되고, 번 돈으로 장비를 사요.</p>
-      <p>⬆️ <b>가속</b>을 누르고 ◀▶ 로 방향. 손을 놓으면 <b>운전 도우미</b>가 차선을 따라가요. 갈림길은 직접 꺾어요.</p>
+      <p>⬆️ <b>가속</b>을 누르고, 왼쪽 아래 <b>핸들</b>을 잡고 좌우로 밀어 방향(민 만큼 꺾여요. 아래 '조작'에서 ◀▶ 버튼으로 바꿀 수 있어요). 손을 놓으면 <b>운전 도우미</b>가 차선을 따라가요. 갈림길은 직접 꺾어요.</p>
       <p>🟦 파란 선 = 가는 길. 콜이 없을 땐 🗺 <b>지도</b>로 랜드마크 구경. 힘들면 🤖 <b>자동</b>(콜 중엔 팁 없음, 별 3개까지).</p>
       <p>후진은 멈춘 뒤 <b>D/R</b> 버튼. 랜드마크에 도착하면 📍 도장이 모여요.</p>
       <p style="font-size:12px;color:#9fb2d0">도로·봉우리는 지도 자료, 건물 자리와 층수는 건축물대장 자료 기준(빈 곳은 추정). 옥정25단지의 동 위치·층수는 LH 공고의 단지배치도를 보고 옮겼어요. 건물 겉모습, 단지 마당, 주변 새 단지의 동 위치, 몇몇 장소 위치는 추정이에요. 도로 폭은 지도에 차로 수가 있으면 그대로, 없으면 도로 이름·등급과 건물 간격으로 정한 추정이에요. 신호등 자리와 신호 시간, 다른 차, 방향 표지판은 게임이 만든 것이에요. 손님·가게 이름과 요금은 지어낸 게임 값이에요. <span id="build"></span><br>지도 © OpenStreetMap 기여자 (ODbL) · 건물: 국토교통부 GIS건물통합정보(브이월드, CC BY)</p>
-      <div class="btns"><button class="main" id="go">운전 시작 🚗</button><button id="assist">운전 도우미: 켬</button><button id="reset">↩ 길 위로</button></div>
+      <div class="btns"><button class="main" id="go">운전 시작 🚗</button><button id="ctrl">조작: 핸들</button><button id="assist">운전 도우미: 켬</button><button id="reset">↩ 길 위로</button></div>
     </div>
   </div>
 
@@ -149,14 +153,14 @@ button{font:inherit;color:inherit;border:0;background:rgba(14,24,44,.72);border-
   <div id="load">🗺 양주 지도를 펼치는 중…</div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script src="map.js?v=f"></script>
-<script src="places.js?v=f"></script>
-<script src="okj.js?v=f"></script>
-<script src="engine.js?v=f"></script>
-<script src="art.js?v=f"></script>
-<script src="audio.js?v=f"></script>
-<script src="call.js?v=f"></script>
-<script src="traffic.js?v=f"></script>
-<script src="game.js?v=f"></script>
+<script src="map.js?v=g"></script>
+<script src="places.js?v=g"></script>
+<script src="okj.js?v=g"></script>
+<script src="engine.js?v=g"></script>
+<script src="art.js?v=g"></script>
+<script src="audio.js?v=g"></script>
+<script src="call.js?v=g"></script>
+<script src="traffic.js?v=g"></script>
+<script src="game.js?v=g"></script>
 </body>
 </html>
